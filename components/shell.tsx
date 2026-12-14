@@ -33,8 +33,10 @@ export function ToolShell({
   stage,
   sidebar,
   actions,
+  corner,
   meta = [],
 }: {
+  corner?: ReactNode;
   title: string;
   stage: ReactNode;
   sidebar: ReactNode;
@@ -84,6 +86,7 @@ export function ToolShell({
             ))}
           </dl>
         )}
+        {corner && <div className="absolute right-3 bottom-3">{corner}</div>}
       </main>
       <aside className="flex w-full shrink-0 flex-col md:w-[340px]">
         <div className="flex flex-1 flex-col md:min-h-0 md:overflow-y-auto">{sidebar}</div>
