@@ -3,7 +3,7 @@
 import { toast } from "@ui-sdk/react/toast";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ActionButton, Choice, HueSlider, ImageLibrary, MediaRow, Section } from "@/components/controls";
-import { DropTarget, Kbd, Stage, ToolShell } from "@/components/shell";
+import { DropTarget, Stage, ToolShell } from "@/components/shell";
 import { createCanvas, sizeOf, toBlob, type Size } from "@/lib/canvas";
 import { copyImage, download, isImage, loadImage, pickFile, stamp, useFileIntake } from "@/lib/files";
 import { portraitSize, renderPortrait, samplePage, SHAPES, type CanvasShape, type PortraitBackground } from "@/lib/portrait";
@@ -134,11 +134,6 @@ export function BrowserTool() {
               tone="dark"
               onClick={choose}
               label="Drop, paste or click to add a screenshot"
-              hint={
-                <>
-                  Full page: <Kbd>⌘⌥I</Kbd> then <Kbd>⌘⇧P</Kbd> “Capture screenshot”
-                </>
-              }
             />
           )}
         </Stage>
