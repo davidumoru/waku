@@ -12,35 +12,14 @@ pnpm dev
 
 ## Device bezels
 
-Without bezel images the iPhone tool draws its own frames. For Apple's, download the product bezels from [Apple Design Resources](https://developer.apple.com/design/resources/) and copy the portrait PNGs into `public/devices` with their original names:
+Without bezel images the iPhone tool draws its own frames. For Apple's, download the iPhone product bezels from [Apple Design Resources](https://developer.apple.com/design/resources/) (iPhone 16, 17, 18 and Duo), open each disk image and copy the `Portrait.png` files from its `PNG` folder into `public/devices`, keeping their names:
 
-- `iPhone 17 Pro - Cosmic Orange - Portrait.png`
-- `iPhone 17 Pro - Deep Blue - Portrait.png`
-- `iPhone 17 Pro - Silver - Portrait.png`
-- `iPhone 17 Pro Max - Cosmic Orange - Portrait.png`
-- `iPhone 17 Pro Max - Deep Blue - Portrait.png`
-- `iPhone 17 Pro Max - Silver - Portrait.png`
-- `iPhone Air - Space Black - Portrait.png`
-- `iPhone Air - Cloud White - Portrait.png`
-- `iPhone Air - Light Gold - Portrait.png`
-- `iPhone Air - Sky Blue - Portrait.png`
-- `iPhone 17 - Black - Portrait.png`
-- `iPhone 17 - White - Portrait.png`
-- `iPhone 17 - Mist Blue - Portrait.png`
-- `iPhone 17 - Sage - Portrait.png`
-- `iPhone 17 - Lavender - Portrait.png`
-- `iPhone 16 Pro - Black Titanium - Portrait.png`
-- `iPhone 16 Pro - White Titanium - Portrait.png`
-- `iPhone 16 Pro - Natural Titanium - Portrait.png`
-- `iPhone 16 Pro - Desert Titanium - Portrait.png`
-- `iPhone 16 Pro Max - Black Titanium - Portrait.png`
-- `iPhone 16 Pro Max - White Titanium - Portrait.png`
-- `iPhone 16 Pro Max - Natural Titanium - Portrait.png`
-- `iPhone 16 Pro Max - Desert Titanium - Portrait.png`
-- `iPhone 16 - Black - Portrait.png`
-- `iPhone 16 - White - Portrait.png`
-- `iPhone 16 - Pink - Portrait.png`
-- `iPhone 16 - Teal - Portrait.png`
-- `iPhone 16 - Ultramarine - Portrait.png`
+```sh
+for f in ~/Downloads/Bezel-iPhone-*.dmg; do
+  m=$(mktemp -d); hdiutil attach -readonly -nobrowse -mountpoint "$m" "$f" >/dev/null
+  find "$m/PNG" -name '*Portrait.png' -exec cp {} public/devices/ \;
+  hdiutil detach -quiet "$m"
+done
+```
 
-The screen area and corner radius are found from each image's transparent screen, so any bezel PNG can also be added from the tool with **Upload frame**.
+Apple's license doesn't allow redistributing the bezels, so `public/devices/*.png` is gitignored. The screen shape is read from each image's transparent screen, so any other bezel PNG can be added from the tool with **Upload frame**.
