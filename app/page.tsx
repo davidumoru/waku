@@ -1,6 +1,7 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { MockupPreview, PortraitPreview } from "@/components/previews";
+import { Mark } from "@/components/shell";
 
 const TOOLS: { href: string; title: string; description: string; preview: ReactNode }[] = [
   { href: "/browser", title: "Browser", description: "Screenshots in Arc-style glass", preview: <PortraitPreview /> },
@@ -10,7 +11,10 @@ const TOOLS: { href: string; title: string; description: string; preview: ReactN
 export default function Home() {
   return (
     <main className="mx-auto flex min-h-dvh w-full max-w-3xl flex-col justify-center gap-8 px-6 py-16">
-      <h1 className="text-2xl font-semibold tracking-tight">waku</h1>
+      <h1 className="flex items-center gap-2.5 text-2xl font-semibold tracking-tight">
+        <Mark className="size-7" />
+        waku
+      </h1>
       <ul className="grid gap-3 sm:grid-cols-2">
         {TOOLS.map((tool) => (
           <li key={tool.href}>

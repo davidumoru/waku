@@ -47,10 +47,12 @@ export function ToolShell({
       <main className="relative flex min-h-[70dvh] min-w-0 flex-1 flex-col overflow-hidden rounded-xl border border-(--ui-border) bg-(--ui-background) md:min-h-0">
         <h1 className="sr-only">{title}</h1>
         <header className="flex h-12 shrink-0 items-center gap-3 px-4">
-          <Link href="/" className="font-medium no-underline transition-colors duration-150 hover:text-(--ui-muted-foreground)">
+          <Link href="/" className="flex items-center gap-2 font-semibold tracking-tight no-underline transition-opacity duration-150 hover:opacity-70">
+            <Mark />
             waku
           </Link>
-          <nav aria-label="Tools" className="flex gap-0.5">
+          <span aria-hidden="true" className="h-4 w-px bg-(--ui-border)" />
+          <nav aria-label="Tools" className="-ml-1 flex gap-0.5">
             {TOOLS.map((tool) => (
               <Link
                 key={tool.href}
@@ -150,5 +152,21 @@ export function Keys({ keys }: { keys: string[] }) {
         <Kbd key={key}>{key}</Kbd>
       ))}
     </span>
+  );
+}
+
+export function Mark({ className = "size-5" }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 32 32" aria-hidden="true" className={className}>
+      <defs>
+        <linearGradient id="waku-mark" x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0" stopColor="#FAD4DD" />
+          <stop offset=".45" stopColor="#F06BB4" />
+          <stop offset="1" stopColor="#4F6FE0" />
+        </linearGradient>
+      </defs>
+      <rect width="32" height="32" rx="8" fill="#141414" />
+      <rect x="6.5" y="6.5" width="19" height="19" rx="5" fill="url(#waku-mark)" stroke="#fff" strokeOpacity=".9" strokeWidth="2" />
+    </svg>
   );
 }
