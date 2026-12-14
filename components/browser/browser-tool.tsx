@@ -3,7 +3,7 @@
 import { toast } from "@ui-sdk/react/toast";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ActionButton, Choice, HueSlider, ImageLibrary, MediaRow, Section } from "@/components/controls";
-import { DropTarget, Stage, ToolShell } from "@/components/shell";
+import { DropTarget, Keys, Stage, ToolShell, useIsMac } from "@/components/shell";
 import { createCanvas, sizeOf, toBlob, type Size } from "@/lib/canvas";
 import { copyImage, download, isImage, loadImage, pickFile, stamp, useFileIntake } from "@/lib/files";
 import { portraitSize, renderPortrait, samplePage, SHAPES, type CanvasShape, type PortraitBackground } from "@/lib/portrait";
@@ -28,6 +28,7 @@ const SAVE_KEY = { key: "s", label: "⌘S" };
 export function BrowserTool() {
   const [settings, update] = usePersistentState("waku:browser", DEFAULTS);
   const library = useImageLibrary("backgrounds");
+  const mac = useIsMac();
   const [page, setPage] = useState<{ image: HTMLImageElement; size: Size; name: string; bytes: number } | null>(null);
   const placeholder = useMemo(() => (typeof document === "undefined" ? null : samplePage()), []);
   const canvas = useRef<HTMLCanvasElement>(null);
@@ -134,6 +135,12 @@ export function BrowserTool() {
               tone="dark"
               onClick={choose}
               label="Drop, paste or click to add a screenshot"
+              hint={
+                <>
+                  For a clean capture: <Keys keys={mac ? ["⌘", "⌥", "I"] : ["Ctrl", "Shift", "I"]} /> then{" "}
+                  <Keys keys={mac ? ["⌘", "⇧", "P"] : ["Ctrl", "Shift", "P"]} /> and run <span className="whitespace-nowrap">“Capture screenshot”</span>
+                </>
+              }
             />
           )}
         </Stage>

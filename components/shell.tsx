@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Fragment, type CSSProperties, type ReactNode } from "react";
+import { Fragment, useSyncExternalStore, type CSSProperties, type ReactNode } from "react";
 
 const TOOLS = [
   { href: "/browser", label: "Browser" },
@@ -135,4 +135,20 @@ export function DropTarget({ box, label, hint, onClick, tone = "light" }: { box:
 
 export function Kbd({ children }: { children: ReactNode }) {
   return <kbd className="rounded-[4px] bg-current/10 px-1 py-px tabular-nums">{children}</kbd>;
+}
+
+const subscribe = () => () => {};
+
+export function useIsMac() {
+  return useSyncExternalStore(subscribe, () => /Mac|iPhone|iPad/.test(navigator.platform), () => true);
+}
+
+export function Keys({ keys }: { keys: string[] }) {
+  return (
+    <span className="inline-flex gap-0.5 whitespace-nowrap">
+      {keys.map((key) => (
+        <Kbd key={key}>{key}</Kbd>
+      ))}
+    </span>
+  );
 }
