@@ -2,26 +2,56 @@ import { context, createCanvas, mix, parseHex, rgba, roundRect, sizeOf, type Dra
 import { loadImage } from "../files";
 import { bezelPath, type Device, type DeviceColor } from "./devices";
 
+export type ScreenMask = { canvas: HTMLCanvasElement; rect: Rect };
+
 export type FrameAsset = {
   image: Drawable;
   size: Size;
   screen: Rect;
   radius: number;
+  mask: ScreenMask | null;
+  needsIsland: boolean;
   silhouette: HTMLCanvasElement;
   source: "bezel" | "drawn" | "custom";
 };
 
-function silhouetteOf(image: Drawable, size: Size, screen: Rect, radius: number) {
+function silhouetteOf(image: Drawable, size: Size, screen: Rect, radius: number, mask: ScreenMask | null) {
   const canvas = createCanvas(size.width, size.height);
   const ctx = context(canvas);
   ctx.drawImage(image, 0, 0);
-  roundRect(ctx, screen, radius);
-  ctx.fillStyle = "#000";
-  ctx.fill();
+  if (mask) {
+    ctx.drawImage(mask.canvas, mask.rect.x, mask.rect.y);
+  } else {
+    roundRect(ctx, screen, radius);
+    ctx.fillStyle = "#000";
+    ctx.fill();
+  }
   return canvas;
 }
 
-export function detectScreen(image: Drawable): { screen: Rect; radius: number } {
+const SPREAD = 2;
+
+// Screens aren't always rounded rectangles (the Duo's corners differ, cameras cut in), so media is masked by the
+// detected hole itself, spread a little so the bezel's anti-aliased edge has media under it.
+function maskOf(seen: Uint8Array, width: number, box: Rect): ScreenMask {
+  const exact = createCanvas(box.width, box.height);
+  const ectx = context(exact);
+  const pixels = ectx.createImageData(box.width, box.height);
+  for (let y = 0; y < box.height; y++) {
+    for (let x = 0; x < box.width; x++) {
+      if (seen[(box.y + y) * width + box.x + x]) pixels.data[(y * box.width + x) * 4 + 3] = 255;
+    }
+  }
+  ectx.putImageData(pixels, 0, 0);
+  const canvas = createCanvas(box.width + SPREAD * 2, box.height + SPREAD * 2);
+  const ctx = context(canvas);
+  for (let dy = -SPREAD; dy <= SPREAD; dy++) {
+    for (let dx = -SPREAD; dx <= SPREAD; dx++) ctx.drawImage(exact, SPREAD + dx, SPREAD + dy);
+  }
+  return { canvas, rect: { x: box.x - SPREAD, y: box.y - SPREAD, width: canvas.width, height: canvas.height } };
+}
+
+export function detectScreen(image: Drawable): { screen: Rect; radius: number; mask: ScreenMask } {
   const { width, height } = sizeOf(image);
   const canvas = createCanvas(width, height);
   const ctx = context(canvas, { willReadFrequently: true });
@@ -65,7 +95,8 @@ export function detectScreen(image: Drawable): { screen: Rect; radius: number } 
   let d = 0;
   while (d < (maxX - minX) / 2 && !seen[(minY + d) * width + minX + d]) d++;
   const radius = Math.min(d / (1 - Math.SQRT1_2), (maxX - minX) / 2);
-  return { screen: { x: minX, y: minY, width: maxX - minX + 1, height: maxY - minY + 1 }, radius };
+  const screen = { x: minX, y: minY, width: maxX - minX + 1, height: maxY - minY + 1 };
+  return { screen, radius, mask: maskOf(seen, width, screen) };
 }
 
 function drawnFrame(device: Device, color: DeviceColor): FrameAsset {
@@ -131,13 +162,13 @@ function drawnFrame(device: Device, color: DeviceColor): FrameAsset {
   ctx.globalCompositeOperation = "source-over";
 
   const size = { width: canvas.width, height: canvas.height };
-  return { image: canvas, size, screen, radius: sr, silhouette: silhouetteOf(canvas, size, screen, sr), source: "drawn" };
+  return { image: canvas, size, screen, radius: sr, mask: null, needsIsland: device.island, silhouette: silhouetteOf(canvas, size, screen, sr, null), source: "drawn" };
 }
 
 export function frameFromImage(image: Drawable, source: FrameAsset["source"] = "custom"): FrameAsset {
   const size = sizeOf(image);
-  const { screen, radius } = detectScreen(image);
-  return { image, size, screen, radius, silhouette: silhouetteOf(image, size, screen, radius), source };
+  const { screen, radius, mask } = detectScreen(image);
+  return { image, size, screen, radius, mask, needsIsland: false, silhouette: silhouetteOf(image, size, screen, radius, mask), source };
 }
 
 const cache = new Map<string, Promise<FrameAsset>>();

@@ -158,6 +158,8 @@ function drawBadge(ctx: CanvasRenderingContext2D, canvas: HTMLCanvasElement, log
   ctx.restore();
 }
 
+let screenLayer: HTMLCanvasElement | null = null;
+
 export function renderMockup(
   canvas: HTMLCanvasElement,
   settings: MockupSettings,
@@ -177,23 +179,47 @@ export function renderMockup(
   if (framed) drawShadow(ctx, assets.frame!.silhouette, device, 0, settings.shadow, true, u);
   else drawShadow(ctx, null, screen, radius, settings.shadow, false, u);
 
-  ctx.save();
-  roundRect(ctx, framed ? { ...screen, x: screen.x - 1, y: screen.y - 1, width: screen.width + 2, height: screen.height + 2 } : screen, radius);
-  ctx.clip();
-  if (assets.media && assets.mediaSize) {
-    const target = cover(assets.mediaSize, screen);
-    ctx.imageSmoothingQuality = "high";
-    ctx.drawImage(assets.media, target.x, target.y, target.width, target.height);
-    if (settings.statusBar !== "none") {
-      coverOriginal(ctx, assets.media, assets.mediaSize, target, screen);
-      const tone = settings.statusBar === "auto" ? assets.tone : settings.statusBar;
-      drawStatusBar(ctx, screen, tone, settings.island, assets.font);
+  const paint = (target: CanvasRenderingContext2D) => {
+    if (assets.media && assets.mediaSize) {
+      const fill = cover(assets.mediaSize, screen);
+      target.imageSmoothingQuality = "high";
+      target.drawImage(assets.media, fill.x, fill.y, fill.width, fill.height);
+      if (settings.statusBar !== "none") {
+        coverOriginal(target, assets.media, assets.mediaSize, fill, screen);
+        const tone = settings.statusBar === "auto" ? assets.tone : settings.statusBar;
+        drawStatusBar(target, screen, tone, settings.island && (!framed || assets.frame!.needsIsland), assets.font);
+      }
+    } else if (placeholder) {
+      target.fillStyle = "#1c1c1e";
+      target.fillRect(screen.x, screen.y, screen.width, screen.height);
     }
-  } else if (placeholder) {
-    ctx.fillStyle = "#1c1c1e";
-    ctx.fillRect(screen.x, screen.y, screen.width, screen.height);
+  };
+
+  const mask = framed ? assets.frame!.mask : null;
+  if (mask) {
+    const rect = {
+      x: Math.floor(device.x + mask.rect.x * layout.fit),
+      y: Math.floor(device.y + mask.rect.y * layout.fit),
+      width: Math.ceil(mask.rect.width * layout.fit) + 1,
+      height: Math.ceil(mask.rect.height * layout.fit) + 1,
+    };
+    const layer = (screenLayer ??= document.createElement("canvas"));
+    layer.width = Math.max(1, rect.width);
+    layer.height = Math.max(1, rect.height);
+    const lctx = context(layer);
+    lctx.setTransform(1, 0, 0, 1, -rect.x, -rect.y);
+    paint(lctx);
+    lctx.setTransform(1, 0, 0, 1, 0, 0);
+    lctx.globalCompositeOperation = "destination-in";
+    lctx.drawImage(mask.canvas, device.x + mask.rect.x * layout.fit - rect.x, device.y + mask.rect.y * layout.fit - rect.y, mask.rect.width * layout.fit, mask.rect.height * layout.fit);
+    ctx.drawImage(layer, rect.x, rect.y);
+  } else {
+    ctx.save();
+    roundRect(ctx, framed ? { ...screen, x: screen.x - 1, y: screen.y - 1, width: screen.width + 2, height: screen.height + 2 } : screen, radius);
+    ctx.clip();
+    paint(ctx);
+    ctx.restore();
   }
-  ctx.restore();
 
   if (settings.mode === "border") {
     const line = 8 * u * (settings.zoom / 0.9);

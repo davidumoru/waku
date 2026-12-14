@@ -5,8 +5,12 @@ export type StatusBarMode = "none" | "auto" | "light" | "dark";
 const POINTS = 402;
 const HEIGHT = 54;
 
+function unit(screen: Rect) {
+  return Math.min(screen.width / POINTS, screen.height / 874);
+}
+
 export function statusBarHeight(screen: Rect) {
-  return (screen.width / POINTS) * HEIGHT;
+  return unit(screen) * HEIGHT;
 }
 
 export function autoTone(media: Drawable, size: Size): "light" | "dark" {
@@ -44,7 +48,7 @@ export function coverOriginal(ctx: CanvasRenderingContext2D, media: Drawable, me
 let reusable: HTMLCanvasElement | null = null;
 
 export function drawStatusBar(ctx: CanvasRenderingContext2D, screen: Rect, tone: "light" | "dark", island: boolean, font: string) {
-  const u = screen.width / POINTS;
+  const u = unit(screen);
   const color = tone === "light" ? "#ffffff" : "#000000";
   const midY = screen.y + 29.5 * u;
   ctx.save();

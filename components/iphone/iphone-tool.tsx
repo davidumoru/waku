@@ -487,7 +487,7 @@ export function IphoneTool() {
                 { value: "dark", label: "Black" },
               ]}
             />
-            {settings.statusBar !== "none" && <SwitchRow label="Dynamic Island" checked={settings.island} onChange={(island) => update({ island })} />}
+            {settings.statusBar !== "none" && (settings.mode !== "frame" || frame?.needsIsland) && <SwitchRow label="Dynamic Island" checked={settings.island} onChange={(island) => update({ island })} />}
           </Section>
 
           <Section title="Layout">
