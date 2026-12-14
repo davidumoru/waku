@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Fragment, useSyncExternalStore, type CSSProperties, type ReactNode } from "react";
+import { Fragment, type CSSProperties, type ReactNode } from "react";
 
 const TOOLS = [
   { href: "/browser", label: "Browser" },
@@ -33,10 +33,8 @@ export function ToolShell({
   stage,
   sidebar,
   actions,
-  corner,
   meta = [],
 }: {
-  corner?: ReactNode;
   title: string;
   stage: ReactNode;
   sidebar: ReactNode;
@@ -86,7 +84,6 @@ export function ToolShell({
             ))}
           </dl>
         )}
-        {corner && <div className="absolute right-3 bottom-3">{corner}</div>}
       </main>
       <aside className="flex w-full shrink-0 flex-col md:w-[340px]">
         <div className="flex flex-1 flex-col md:min-h-0 md:overflow-y-auto">{sidebar}</div>
@@ -142,21 +139,6 @@ export function Kbd({ children }: { children: ReactNode }) {
   return <kbd className="rounded-[4px] bg-current/10 px-1 py-px tabular-nums">{children}</kbd>;
 }
 
-const subscribe = () => () => {};
-
-export function useIsMac() {
-  return useSyncExternalStore(subscribe, () => /Mac|iPhone|iPad/.test(navigator.platform), () => true);
-}
-
-export function Keys({ keys }: { keys: string[] }) {
-  return (
-    <span className="inline-flex gap-0.5 whitespace-nowrap">
-      {keys.map((key) => (
-        <Kbd key={key}>{key}</Kbd>
-      ))}
-    </span>
-  );
-}
 
 export function Mark({ className = "size-5" }: { className?: string }) {
   return (
