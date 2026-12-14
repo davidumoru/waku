@@ -5,7 +5,7 @@ export type ShadowPreset = "none" | "soft" | "medium" | "hard";
 const STRENGTH: Record<ShadowPreset, number> = { none: 0, soft: 0.55, medium: 0.75, hard: 1 };
 const LAYERS = 10;
 
-export function shadowLayers(preset: ShadowPreset, framed: boolean) {
+function shadowLayers(preset: ShadowPreset, framed: boolean) {
   const k = STRENGTH[preset] * (framed ? 1 : 0.7);
   const fade = framed ? 1 : 0.6;
   return Array.from({ length: LAYERS }, (_, i) => {

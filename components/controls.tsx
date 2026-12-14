@@ -21,7 +21,7 @@ import {
   SegmentedControlIndicator,
   SegmentedControlItem,
 } from "@ui-sdk/react/segmented-control";
-import { Slider, SliderControl, SliderIndicator, SliderThumb, SliderTrack, SliderValue } from "@ui-sdk/react/slider";
+import { Slider, SliderControl, SliderThumb, SliderTrack } from "@ui-sdk/react/slider";
 import { Switch, SwitchThumb } from "@ui-sdk/react/switch";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Kbd } from "@/components/shell";
@@ -73,49 +73,6 @@ export function Choice<T extends string>({
     <Field className="gap-1.5">
       <FieldLabel className="text-(--ui-muted-foreground)">{label}</FieldLabel>
       {control}
-    </Field>
-  );
-}
-
-export function Range({
-  label,
-  value,
-  min,
-  max,
-  step,
-  onChange,
-  format,
-}: {
-  label: string;
-  value: number;
-  min: number;
-  max: number;
-  step: number;
-  onChange: (value: number) => void;
-  format?: (value: number) => string;
-}) {
-  return (
-    <Field className="gap-1.5">
-      <Slider
-        value={value}
-        min={min}
-        max={max}
-        step={step}
-        format={format}
-        onValueChange={(next) => onChange(next as number)}
-        className="min-w-0"
-      >
-        <div className="flex items-center justify-between">
-          <FieldLabel className="text-(--ui-muted-foreground)">{label}</FieldLabel>
-          <SliderValue className="text-(--ui-muted-foreground) tabular-nums" />
-        </div>
-        <SliderControl>
-          <SliderTrack>
-            <SliderIndicator />
-            <SliderThumb />
-          </SliderTrack>
-        </SliderControl>
-      </Slider>
     </Field>
   );
 }

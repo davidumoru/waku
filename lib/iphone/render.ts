@@ -75,7 +75,7 @@ export function canvasSize(aspect: Aspect) {
   return (ASPECTS.find((a) => a.value === aspect) ?? ASPECTS[0]).size;
 }
 
-export function layoutMockup(settings: MockupSettings, assets: Assets, scale: number) {
+function layoutMockup(settings: MockupSettings, assets: Assets, scale: number) {
   const base = canvasSize(settings.aspect);
   const W = base.width * scale;
   const H = base.height * scale;

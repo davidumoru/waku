@@ -5,7 +5,7 @@ const BAND = 17;
 const RADIUS = 16;
 const INSET = 384 / PAGE_WIDTH;
 
-export const HUE_STOPS = ["#FAD4DD", "#F06BB4", "#F43F3F", "#F7931E", "#F5D90A", "#3DDC6B", "#22C3E6", "#4F6FE0"];
+const HUE_STOPS = ["#FAD4DD", "#F06BB4", "#F43F3F", "#F7931E", "#F5D90A", "#3DDC6B", "#22C3E6", "#4F6FE0"];
 
 export type CanvasShape = "fit" | "wide" | "16:9" | "4:3";
 

@@ -50,7 +50,7 @@ function maskOf(seen: Uint8Array, width: number, box: Rect): ScreenMask {
   return { canvas, rect: { x: box.x - SPREAD, y: box.y - SPREAD, width: canvas.width, height: canvas.height } };
 }
 
-export function detectScreen(image: Drawable): { screen: Rect; radius: number; mask: ScreenMask } {
+function detectScreen(image: Drawable): { screen: Rect; radius: number; mask: ScreenMask } {
   const { width, height } = sizeOf(image);
   const canvas = createCanvas(width, height);
   const ctx = context(canvas, { willReadFrequently: true });

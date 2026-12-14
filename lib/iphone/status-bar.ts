@@ -10,7 +10,7 @@ function unit(screen: Rect) {
   return Math.min(screen.width / POINTS, screen.height / 874);
 }
 
-export function statusBarHeight(screen: Rect) {
+function statusBarHeight(screen: Rect) {
   return unit(screen) * HEIGHT;
 }
 
