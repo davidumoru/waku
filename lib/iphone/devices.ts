@@ -4,9 +4,6 @@ export type Device = {
   id: string;
   name: string;
   file?: { model: string; view: string };
-  screen: { width: number; height: number; radius: number };
-  island: boolean;
-  cameraControl: boolean;
   colors: DeviceColor[];
 };
 
@@ -47,59 +44,38 @@ export const DEVICES: Device[] = [
   {
     id: "iphone-18-pro",
     name: "iPhone 18 Pro",
-    screen: { width: 1206, height: 2622, radius: 186 },
-    island: true,
-    cameraControl: true,
     colors: pro18,
   },
   {
     id: "iphone-18-pro-max",
     name: "iPhone 18 Pro Max",
-    screen: { width: 1320, height: 2868, radius: 198 },
-    island: true,
-    cameraControl: true,
     colors: pro18,
   },
   {
     id: "iphone-duo-open",
     name: "iPhone Duo (open)",
     file: { model: "iPhone Duo", view: "Inner Open Portrait" },
-    screen: { width: 2124, height: 2970, radius: 150 },
-    island: false,
-    cameraControl: false,
     colors: duo,
   },
   {
     id: "iphone-duo-closed",
     name: "iPhone Duo (closed)",
     file: { model: "iPhone Duo", view: "Outer Closed Portrait" },
-    screen: { width: 1440, height: 2040, radius: 120 },
-    island: false,
-    cameraControl: false,
     colors: duo,
   },
   {
     id: "iphone-17-pro",
     name: "iPhone 17 Pro",
-    screen: { width: 1206, height: 2622, radius: 186 },
-    island: true,
-    cameraControl: true,
     colors: pro17,
   },
   {
     id: "iphone-17-pro-max",
     name: "iPhone 17 Pro Max",
-    screen: { width: 1320, height: 2868, radius: 198 },
-    island: true,
-    cameraControl: true,
     colors: pro17,
   },
   {
     id: "iphone-air",
     name: "iPhone Air",
-    screen: { width: 1260, height: 2736, radius: 192 },
-    island: true,
-    cameraControl: true,
     colors: [
       { id: "space-black", name: "Space Black", metal: "#26272a" },
       { id: "cloud-white", name: "Cloud White", metal: "#efeee9" },
@@ -110,9 +86,6 @@ export const DEVICES: Device[] = [
   {
     id: "iphone-17",
     name: "iPhone 17",
-    screen: { width: 1206, height: 2622, radius: 186 },
-    island: true,
-    cameraControl: true,
     colors: [
       { id: "black", name: "Black", metal: "#2c2c2e" },
       { id: "white", name: "White", metal: "#ebebeb" },
@@ -124,40 +97,28 @@ export const DEVICES: Device[] = [
   {
     id: "iphone-16-pro",
     name: "iPhone 16 Pro",
-    screen: { width: 1206, height: 2622, radius: 186 },
-    island: true,
-    cameraControl: true,
     colors: pro16,
   },
   {
     id: "iphone-16-pro-max",
     name: "iPhone 16 Pro Max",
-    screen: { width: 1320, height: 2868, radius: 198 },
-    island: true,
-    cameraControl: true,
     colors: pro16,
   },
   {
     id: "iphone-16-plus",
     name: "iPhone 16 Plus",
-    screen: { width: 1290, height: 2796, radius: 165 },
-    island: true,
-    cameraControl: true,
     colors: base16,
   },
   {
     id: "iphone-16",
     name: "iPhone 16",
-    screen: { width: 1179, height: 2556, radius: 165 },
-    island: true,
-    cameraControl: true,
     colors: base16,
   },
 ];
 
 export function bezelPath(device: Device, color: DeviceColor) {
   const { model, view } = device.file ?? { model: device.name, view: "Portrait" };
-  return `/devices/${encodeURIComponent(`${model} - ${color.name} - ${view}.png`)}`;
+  return `/devices/${encodeURIComponent(`${model} - ${color.name} - ${view}.webp`)}`;
 }
 
 export function findDevice(id: string) {

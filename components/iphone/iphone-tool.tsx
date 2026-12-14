@@ -97,7 +97,10 @@ export function IphoneTool() {
       }
       return;
     }
-    loadFrame(device, color).then((asset) => !cancelled && setFrame(asset));
+    loadFrame(device, color).then(
+      (asset) => !cancelled && setFrame(asset),
+      () => !cancelled && toast.error(`Couldn't load the ${device.name} frame.`),
+    );
     return () => {
       cancelled = true;
     };
@@ -499,7 +502,7 @@ export function IphoneTool() {
                 { value: "dark", label: "Black" },
               ]}
             />
-            {settings.statusBar !== "none" && (settings.mode !== "frame" || frame?.needsIsland) && (
+            {settings.statusBar !== "none" && settings.mode !== "frame" && (
               <SwitchRow label="Dynamic Island" checked={settings.island} onChange={(island) => update({ island })} />
             )}
           </Section>

@@ -32,7 +32,7 @@ export function MockupPreview() {
         { frame, media: null, mediaSize: null, backgroundImage: null, logo: null, tone: "light", font: "system-ui" },
         { scale: 0.5, placeholder: true },
       );
-    });
+    }, () => {});
     return () => {
       cancelled = true;
     };

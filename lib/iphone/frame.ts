@@ -1,4 +1,4 @@
-import { context, createCanvas, mix, parseHex, rgba, roundRect, sizeOf, type Drawable, type Rect, type Size } from "../canvas";
+import { context, createCanvas, roundRect, sizeOf, type Drawable, type Rect, type Size } from "../canvas";
 import { loadImage } from "../files";
 import { bezelPath, type Device, type DeviceColor } from "./devices";
 
@@ -10,9 +10,8 @@ export type FrameAsset = {
   screen: Rect;
   radius: number;
   mask: ScreenMask | null;
-  needsIsland: boolean;
   silhouette: HTMLCanvasElement;
-  source: "bezel" | "drawn" | "custom";
+  source: "bezel" | "custom";
 };
 
 function silhouetteOf(image: Drawable, size: Size, screen: Rect, radius: number, mask: ScreenMask | null) {
@@ -99,76 +98,10 @@ export function detectScreen(image: Drawable): { screen: Rect; radius: number; m
   return { screen, radius, mask: maskOf(seen, width, screen) };
 }
 
-function drawnFrame(device: Device, color: DeviceColor): FrameAsset {
-  const { width: sw, height: sh, radius: sr } = device.screen;
-  const bezel = sw * 0.034;
-  const band = sw * 0.017;
-  const nub = sw * 0.008;
-  const body = { x: nub, y: 0, width: sw + 2 * (bezel + band), height: sh + 2 * (bezel + band) };
-  const canvas = createCanvas(body.width + 2 * nub, body.height);
-  const ctx = context(canvas);
-  const metal = parseHex(color.metal);
-  const dark = mix(metal, [0, 0, 0], 0.3);
-  const light = mix(metal, [255, 255, 255], 0.3);
-
-  const button = (side: "left" | "right", at: number, length: number) => {
-    const rect = {
-      x: side === "left" ? 0 : canvas.width - nub * 3,
-      y: body.height * at,
-      width: nub * 3,
-      height: body.height * length,
-    };
-    const shade = ctx.createLinearGradient(rect.x, 0, rect.x + rect.width, 0);
-    shade.addColorStop(0, rgba(side === "left" ? dark : metal));
-    shade.addColorStop(1, rgba(side === "left" ? metal : dark));
-    roundRect(ctx, rect, nub);
-    ctx.fillStyle = shade;
-    ctx.fill();
-  };
-  button("left", 0.19, 0.035);
-  button("left", 0.255, 0.065);
-  button("left", 0.34, 0.065);
-  button("right", 0.29, 0.1);
-  if (device.cameraControl) button("right", 0.6, 0.065);
-
-  const outerRadius = sr + bezel + band;
-  const edge = ctx.createLinearGradient(body.x, 0, body.x + body.width, 0);
-  const t = band / body.width;
-  edge.addColorStop(0, rgba(dark));
-  edge.addColorStop(t * 0.45, rgba(light));
-  edge.addColorStop(t, rgba(metal));
-  edge.addColorStop(1 - t, rgba(metal));
-  edge.addColorStop(1 - t * 0.45, rgba(light));
-  edge.addColorStop(1, rgba(dark));
-  roundRect(ctx, body, outerRadius);
-  ctx.fillStyle = edge;
-  ctx.fill();
-
-  const rim = { x: body.x + band * 0.5, y: band * 0.5, width: body.width - band, height: body.height - band };
-  roundRect(ctx, rim, outerRadius - band * 0.5);
-  ctx.strokeStyle = "rgba(255, 255, 255, 0.18)";
-  ctx.lineWidth = Math.max(1, band * 0.12);
-  ctx.stroke();
-
-  const glass = { x: body.x + band, y: band, width: body.width - 2 * band, height: body.height - 2 * band };
-  roundRect(ctx, glass, sr + bezel);
-  ctx.fillStyle = "#050505";
-  ctx.fill();
-
-  const screen = { x: glass.x + bezel, y: glass.y + bezel, width: sw, height: sh };
-  ctx.globalCompositeOperation = "destination-out";
-  roundRect(ctx, screen, sr);
-  ctx.fill();
-  ctx.globalCompositeOperation = "source-over";
-
-  const size = { width: canvas.width, height: canvas.height };
-  return { image: canvas, size, screen, radius: sr, mask: null, needsIsland: device.island, silhouette: silhouetteOf(canvas, size, screen, sr, null), source: "drawn" };
-}
-
 export function frameFromImage(image: Drawable, source: FrameAsset["source"] = "custom"): FrameAsset {
   const size = sizeOf(image);
   const { screen, radius, mask } = detectScreen(image);
-  return { image, size, screen, radius, mask, needsIsland: false, silhouette: silhouetteOf(image, size, screen, radius, mask), source };
+  return { image, size, screen, radius, mask, silhouette: silhouetteOf(image, size, screen, radius, mask), source };
 }
 
 const cache = new Map<string, Promise<FrameAsset>>();
@@ -179,7 +112,10 @@ export function loadFrame(device: Device, color: DeviceColor) {
   if (!frame) {
     frame = loadImage(bezelPath(device, color))
       .then((image) => frameFromImage(image, "bezel"))
-      .catch(() => drawnFrame(device, color));
+      .catch((error) => {
+        cache.delete(key);
+        throw error;
+      });
     cache.set(key, frame);
   }
   return frame;

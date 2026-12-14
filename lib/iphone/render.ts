@@ -187,7 +187,7 @@ export function renderMockup(
       if (settings.statusBar !== "none") {
         if (isScreenshot(assets.mediaSize, screen)) coverOriginal(target, assets.media, assets.mediaSize, fill, screen);
         const tone = settings.statusBar === "auto" ? assets.tone : settings.statusBar;
-        drawStatusBar(target, screen, tone, settings.island && (!framed || assets.frame!.needsIsland));
+        drawStatusBar(target, screen, tone, settings.island && !framed);
       }
     } else if (placeholder) {
       target.fillStyle = "#1c1c1e";
