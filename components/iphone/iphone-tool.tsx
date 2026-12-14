@@ -470,11 +470,6 @@ export function IphoneTool() {
                     <span className="truncate text-(--ui-muted-foreground)">{color.name}</span>
                   </div>
                 )}
-                {frame?.source === "drawn" && !customFrameId && (
-                  <p className="text-xs text-pretty text-(--ui-muted-foreground)">
-                    Drawn stand-in. Add Apple’s bezel PNG to <code className="text-(--ui-foreground)">public/devices</code> for the real frame.
-                  </p>
-                )}
               </>
             ) : (
               <Choice
