@@ -155,17 +155,22 @@ export function ColorField({
   onChange: (value: string) => void;
 }) {
   return (
-    <ColorPicker aria-label={label} value={value} onValueChange={onChange} format="hex" className="w-full max-w-none flex-row! flex-wrap items-center gap-2.5!">
-      <ColorPickerSwatches aria-label={`${label} presets`} className="flex! flex-wrap gap-2.5!">
+    <ColorPicker aria-label={label} value={value} onValueChange={onChange} format="hex" className="w-full max-w-none flex-row! flex-wrap items-center gap-2!">
+      <ColorPickerSwatches aria-label={`${label} presets`} className="flex! flex-wrap gap-2!">
         {swatches.map((swatch) => (
-          <ColorPickerSwatchItem key={swatch} value={swatch} aria-label={swatch} className="size-6! rounded-full!" />
+          <ColorPickerSwatchItem
+            key={swatch}
+            value={swatch}
+            aria-label={swatch}
+            className="size-[22px]! rounded-full! shadow-[inset_0_0_0_1px_rgb(0_0_0/0.14)] ring-offset-2 ring-offset-(--ui-muted) outline-offset-4! transition-[box-shadow,scale] duration-150 ease-out not-focus-visible:outline-0! hover:ring-[1.5px] hover:ring-(--ui-input) data-selected:ring-[1.5px] data-selected:ring-(--ui-foreground) motion-reduce:transition-none"
+          />
         ))}
       </ColorPickerSwatches>
       <Popover>
         <PopoverTrigger
           aria-label={`Custom ${label.toLowerCase()}`}
           data-swatch=""
-          className="size-6 shrink-0 rounded-full border-0 bg-[conic-gradient(from_180deg,#f43f3f,#f7931e,#f5d90a,#3ddc6b,#22c3e6,#4f6fe0,#f06bb4,#f43f3f)] p-[5px]"
+          className="size-[22px] shrink-0 rounded-full border-0 bg-[conic-gradient(from_180deg,#f43f3f,#f7931e,#f5d90a,#3ddc6b,#22c3e6,#4f6fe0,#f06bb4,#f43f3f)] p-[5px]"
         >
           <ColorPickerSwatch className="size-full! rounded-full! ring-2 ring-(--ui-muted)" />
         </PopoverTrigger>

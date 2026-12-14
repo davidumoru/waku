@@ -28,6 +28,8 @@ type Media =
   | { kind: "video"; file: File; element: HTMLVideoElement; size: Size; thumb: string; duration: number; hasAudio: boolean };
 
 const BASE_SWATCHES = ["#ffffff", "#000000", "#f5f5f4", "#e7e5e4", "#dbeafe", "#fde68a", "#fecdd3"];
+const SWATCH =
+  "size-[22px] rounded-full shadow-[inset_0_0_0_1px_rgb(0_0_0/0.14),inset_0_1px_0_rgb(255_255_255/0.3)] ring-offset-2 ring-offset-(--ui-muted) outline-offset-4 transition-[box-shadow,scale] duration-150 ease-out hover:ring-[1.5px] hover:ring-(--ui-input) data-checked:ring-[1.5px] data-checked:ring-(--ui-foreground) motion-reduce:transition-none";
 const COPY_KEY = { key: "c", label: "⌘C" };
 const SAVE_KEY = { key: "s", label: "⌘S" };
 
@@ -446,7 +448,7 @@ export function IphoneTool() {
                   </button>
                 ) : (
                   <div className="flex items-center justify-between gap-3">
-                    <RadioGroup aria-label="Color" value={color.id} onValueChange={(colorId) => colorId && update({ colorId })} className="flex-row! gap-2.5!">
+                    <RadioGroup aria-label="Color" value={color.id} onValueChange={(colorId) => colorId && update({ colorId })} className="flex-row! gap-2!">
                       {device.colors.map((c) => (
                         <Radio
                           key={c.id}
@@ -456,8 +458,10 @@ export function IphoneTool() {
                             <button
                               {...props}
                               data-swatch=""
-                              className="size-6 rounded-full outline-offset-2 [box-shadow:inset_0_0_0_1px_oklch(0_0_0/0.15)] data-checked:outline-2 data-checked:outline-(--ui-foreground)"
-                              style={{ background: c.metal }}
+                              className={SWATCH}
+                              style={{
+                                background: `linear-gradient(160deg, color-mix(in oklab, ${c.metal} 82%, white), ${c.metal} 55%, color-mix(in oklab, ${c.metal} 88%, black))`,
+                              }}
                             />
                           )}
                         />
