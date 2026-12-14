@@ -19,7 +19,7 @@ export const ASPECTS: { value: Aspect; label: string; size: Size }[] = [
 
 const RADII: Record<Radius, number> = { none: 0, small: 0.03, medium: 0.065, ios: 0.1578 };
 
-export const ZOOMS = [0.5, 0.75, 0.9, 1, 1.25, 1.5, 1.75, 2];
+export const ZOOMS = [0.75, 0.9, 1, 1.25, 1.5, 2];
 
 export type MockupSettings = {
   mode: DeviceMode;

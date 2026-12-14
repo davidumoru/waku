@@ -135,10 +135,5 @@ export function samplePage() {
     roundRect(ctx, { x: 48, y: 140 + i * 84, width: 300 - (i % 3) * 60, height: 28 }, 14);
     ctx.fill();
   }
-  roundRect(ctx, { x: 980, y: 760, width: 1340, height: 64 }, 32);
-  ctx.fill();
-  roundRect(ctx, { x: 1180, y: 860, width: 940, height: 36 }, 18);
-  ctx.fillStyle = "#e5e5e5";
-  ctx.fill();
   return canvas;
 }

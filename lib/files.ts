@@ -52,7 +52,11 @@ export function download(blob: Blob, name: string) {
 
 export async function copyImage(blob: Blob | Promise<Blob>) {
   // Safari only allows clipboard writes started in the same task as the click, so the promise goes in unresolved.
-  await navigator.clipboard.write([new ClipboardItem({ "image/png": blob })]);
+  try {
+    await navigator.clipboard.write([new ClipboardItem({ "image/png": blob })]);
+  } catch {
+    throw new Error("Couldn't copy. Allow clipboard access for this site, or use Save.");
+  }
 }
 
 export function stamp() {

@@ -1,10 +1,9 @@
 "use client";
 
-import { Button } from "@ui-sdk/react/button";
 import { toast } from "@ui-sdk/react/toast";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Choice, HueSlider, ImageLibrary, Section } from "@/components/controls";
-import { Stage, ToolShell } from "@/components/shell";
+import { ActionButton, Choice, HueSlider, ImageLibrary, MediaRow, Section } from "@/components/controls";
+import { DropTarget, Kbd, Stage, ToolShell } from "@/components/shell";
 import { createCanvas, sizeOf, toBlob, type Size } from "@/lib/canvas";
 import { copyImage, download, isImage, loadImage, pickFile, stamp, useFileIntake } from "@/lib/files";
 import { portraitSize, renderPortrait, samplePage, SHAPES, type CanvasShape, type PortraitBackground } from "@/lib/portrait";
@@ -22,11 +21,14 @@ type Settings = {
 const DEFAULTS: Settings = { background: "hue", hue: 0.85, imageId: null, shape: "fit", format: "png", width: "original" };
 
 const PREVIEW_WIDTH = 1800;
+const SAMPLE_SIZE = { width: 2880, height: 1800 };
+const COPY_KEY = { key: "c", label: "⌘C" };
+const SAVE_KEY = { key: "s", label: "⌘S" };
 
 export function BrowserTool() {
   const [settings, update] = usePersistentState("waku:browser", DEFAULTS);
   const library = useImageLibrary("backgrounds");
-  const [page, setPage] = useState<{ image: HTMLImageElement; size: Size } | null>(null);
+  const [page, setPage] = useState<{ image: HTMLImageElement; size: Size; name: string; bytes: number } | null>(null);
   const placeholder = useMemo(() => (typeof document === "undefined" ? null : samplePage()), []);
   const canvas = useRef<HTMLCanvasElement>(null);
 
@@ -50,7 +52,7 @@ export function BrowserTool() {
   const takePage = useCallback(async (file: Blob) => {
     try {
       const image = await loadImage(file);
-      setPage({ image, size: sizeOf(image) });
+      setPage({ image, size: sizeOf(image), name: file instanceof File && file.name ? file.name : "Pasted image", bytes: file.size });
     } catch (error) {
       toast.error((error as Error).message);
     }
@@ -81,92 +83,89 @@ export function BrowserTool() {
       const type = settings.format === "jpeg" ? "image/jpeg" : "image/png";
       const blob = await toBlob(renderFull(), type, 0.95);
       download(blob, `Portrait ${stamp()}.${settings.format === "jpeg" ? "jpeg" : "png"}`);
+      return true;
     } catch (error) {
       toast.error((error as Error).message);
+      return false;
     }
   }, [renderFull, settings.format]);
 
   const copy = useCallback(async () => {
     try {
       await copyImage(toBlob(renderFull()));
-      toast.success("Copied to clipboard");
+      return true;
     } catch (error) {
-      toast.error((error as Error).message || "Couldn't copy the image.");
+      toast.error((error as Error).message);
+      return false;
     }
   }, [renderFull]);
 
-  useEffect(() => {
-    const onKey = (event: KeyboardEvent) => {
-      if (!(event.metaKey || event.ctrlKey) || !page) return;
-      const target = event.target as HTMLElement;
-      if (/^(INPUT|TEXTAREA)$/.test(target.tagName) || target.isContentEditable) return;
-      if (event.key === "s") {
-        event.preventDefault();
-        save();
-      } else if (event.key === "c" && !window.getSelection()?.toString()) {
-        event.preventDefault();
-        copy();
-      }
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [page, save, copy]);
+  const choose = async () => {
+    const file = await pickFile("image/*");
+    if (file) takePage(file);
+  };
 
-  const outputSize = page ? renderSizeLabel(page.size, settings) : null;
-
-  const shapeLabel = SHAPES.find((s) => s.value === settings.shape)?.label ?? "Fit";
+  const shownSize = page?.size ?? SAMPLE_SIZE;
+  const frameSize = portraitSize(shownSize, settings.shape);
+  const pageBox =
+    frameSize
+      ? {
+          left: `${((frameSize.width - shownSize.width) / 2 / frameSize.width) * 100}%`,
+          top: `${((frameSize.height - shownSize.height) / 2 / frameSize.height) * 100}%`,
+          width: `${(shownSize.width / frameSize.width) * 100}%`,
+          height: `${(shownSize.height / frameSize.height) * 100}%`,
+          borderRadius: "0.6%",
+        }
+      : null;
 
   return (
     <ToolShell
+      title="Browser frame"
       meta={[
         ...(page ? [{ icon: "media" as const, name: "Screenshot", label: `${page.size.width} × ${page.size.height}` }] : []),
-        { icon: "canvas", name: "Output", label: outputSize ?? shapeLabel },
+        { icon: "canvas", name: "Output", label: page ? renderSizeLabel(page.size, settings) : SHAPES.find((s) => s.value === settings.shape)!.label },
       ]}
       stage={
-        <Stage
-          dragging={dragging}
-          empty={
-            !page && (
-              <div className="absolute inset-0 flex items-center justify-center p-6">
-                <div className="flex max-w-sm flex-col items-center gap-3 rounded-xl bg-(--ui-background)/90 p-5 text-center shadow-lg backdrop-blur">
-                  <p className="text-sm font-medium">Paste, drop or choose a screenshot</p>
-                  <p className="text-xs text-balance text-(--ui-muted-foreground)">
-                    For a capture like Arc’s, open DevTools, press ⌘⇧P and run “Capture screenshot”. It saves the visible page at full resolution.
-                  </p>
-                  <Button data-variant="solid" onClick={async () => { const file = await pickFile("image/*"); if (file) takePage(file); }}>
-                    Choose screenshot…
-                  </Button>
-                </div>
-              </div>
-            )
-          }
-        >
-          <canvas ref={canvas} aria-label="Portrait preview" role="img" className={page ? "" : "opacity-60"} />
+        <Stage dragging={dragging}>
+          <canvas ref={canvas} aria-label="Portrait preview" role="img" />
+          {!page && pageBox && (
+            <DropTarget
+              box={pageBox}
+              tone="dark"
+              onClick={choose}
+              label="Drop, paste or click to add a screenshot"
+              hint={
+                <>
+                  Full page: <Kbd>⌘⌥I</Kbd> then <Kbd>⌘⇧P</Kbd> “Capture screenshot”
+                </>
+              }
+            />
+          )}
         </Stage>
+      }
+      actions={
+        <div className="flex gap-2">
+          <ActionButton done="Copied" shortcut={COPY_KEY} disabled={!page} onAction={copy}>
+            Copy
+          </ActionButton>
+          <ActionButton done="Saved" shortcut={SAVE_KEY} solid disabled={!page} onAction={save}>
+            Save
+          </ActionButton>
+        </div>
       }
       sidebar={
         <>
-          <Section
-            title="Screenshot"
-            action={
-              page && (
-                <Button className="h-6! px-2! text-xs" onClick={() => setPage(null)}>
-                  Clear
-                </Button>
-              )
-            }
-          >
-            {page ? (
-              <p className="text-(--ui-muted-foreground) tabular-nums">
-                {page.size.width} × {page.size.height}
-              </p>
-            ) : (
-              <p className="text-(--ui-muted-foreground)">Paste with ⌘V or drop an image anywhere.</p>
-            )}
-            <Button onClick={async () => { const file = await pickFile("image/*"); if (file) takePage(file); }}>
-              {page ? "Replace…" : "Choose…"}
-            </Button>
-          </Section>
+          {page && (
+            <Section title="Screenshot">
+              <MediaRow
+                thumb={page.image.src}
+                title={page.name}
+                detail={formatBytes(page.bytes)}
+                onReplace={choose}
+                onRemove={() => setPage(null)}
+              />
+            </Section>
+          )}
 
           <Section title="Background">
             <Choice
@@ -175,8 +174,8 @@ export function BrowserTool() {
               value={settings.background}
               onChange={(background) => update({ background })}
               options={[
-                { value: "image", label: "Wallpaper" },
                 { value: "hue", label: "Gradient" },
+                { value: "image", label: "Wallpaper" },
                 { value: "black", label: "Black" },
               ]}
             />
@@ -193,8 +192,8 @@ export function BrowserTool() {
             )}
           </Section>
 
-          <Section title="Canvas">
-            <Choice label="Shape" value={settings.shape} onChange={(shape) => update({ shape })} options={SHAPES} />
+          <Section title="Shape">
+            <Choice label="Shape" hideLabel value={settings.shape} onChange={(shape) => update({ shape })} options={SHAPES} />
           </Section>
 
           <Section title="Export">
@@ -213,24 +212,19 @@ export function BrowserTool() {
               onChange={(width) => update({ width })}
               options={[
                 { value: "original", label: "Original" },
-                { value: "5088", label: "5088" },
-                { value: "2544", label: "2544" },
+                { value: "5088", label: "5088 px" },
+                { value: "2544", label: "2544 px" },
               ]}
             />
-            {outputSize && <p className="text-(--ui-muted-foreground) tabular-nums">{outputSize}</p>}
-            <div className="flex gap-2">
-              <Button className="flex-1" disabled={!page} onClick={copy}>
-                Copy
-              </Button>
-              <Button className="flex-1" data-variant="solid" disabled={!page} onClick={save}>
-                Save
-              </Button>
-            </div>
           </Section>
         </>
       }
     />
   );
+}
+
+function formatBytes(bytes: number) {
+  return bytes > 1e6 ? `${(bytes / 1e6).toFixed(1)} MB` : `${Math.round(bytes / 1e3)} KB`;
 }
 
 function renderSizeLabel(page: Size, settings: Settings) {

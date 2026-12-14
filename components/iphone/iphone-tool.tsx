@@ -1,17 +1,15 @@
 "use client";
 
-import { Button } from "@ui-sdk/react/button";
-import { Field, FieldLabel } from "@ui-sdk/react/field";
 import { Input } from "@ui-sdk/react/input";
 import { Radio, RadioGroup } from "@ui-sdk/react/radio";
 import { Select, SelectContent, SelectItem, SelectSeparator, SelectTrigger, SelectValue } from "@ui-sdk/react/select";
 import { toast } from "@ui-sdk/react/toast";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Choice, ColorField, HueSlider, ImageLibrary, Section, SwitchRow } from "@/components/controls";
-import { Stage, ToolShell } from "@/components/shell";
+import { ActionButton, Choice, ColorField, HueSlider, IconButton, ImageLibrary, MediaRow, Section, SwitchRow } from "@/components/controls";
+import { DropTarget, Stage, ToolShell, type Box } from "@/components/shell";
 import { createCanvas, paletteFrom, sizeOf, toBlob, type Size } from "@/lib/canvas";
 import { copyImage, download, isImage, isVideo, loadImage, loadVideo, pickFile, stamp, useFileIntake } from "@/lib/files";
-import { bezelPath, DEVICES, findColor, findDevice } from "@/lib/iphone/devices";
+import { DEVICES, findColor, findDevice } from "@/lib/iphone/devices";
 import { frameFromImage, loadFrame, type FrameAsset } from "@/lib/iphone/frame";
 import {
   ASPECTS,
@@ -26,10 +24,28 @@ import { exportVideo, hasAudioTrack } from "@/lib/iphone/video";
 import { useImageLibrary, usePersistentState } from "@/lib/store";
 
 type Media =
-  | { kind: "image"; file: File; element: HTMLImageElement; size: Size }
-  | { kind: "video"; file: File; element: HTMLVideoElement; size: Size; duration: number; hasAudio: boolean };
+  | { kind: "image"; file: File; element: HTMLImageElement; size: Size; thumb: string }
+  | { kind: "video"; file: File; element: HTMLVideoElement; size: Size; thumb: string; duration: number; hasAudio: boolean };
 
-const BASE_SWATCHES = ["#ffffff", "#000000", "#f5f5f4", "#4285f4", "#db4437", "#f4b400", "#0f9d58", "#ab47bc"];
+const BASE_SWATCHES = ["#ffffff", "#000000", "#f5f5f4", "#e7e5e4", "#dbeafe", "#fde68a", "#fecdd3"];
+const COPY_KEY = { key: "c", label: "⌘C" };
+const SAVE_KEY = { key: "s", label: "⌘S" };
+
+function thumbnail(source: HTMLImageElement | HTMLVideoElement, size: Size) {
+  const canvas = createCanvas(80, 80);
+  const scale = Math.max(80 / size.width, 80 / size.height);
+  canvas.getContext("2d")!.drawImage(source, (80 - size.width * scale) / 2, (80 - size.height * scale) / 2, size.width * scale, size.height * scale);
+  return canvas.toDataURL("image/jpeg", 0.8);
+}
+
+function clip(box: Box): Box {
+  const n = (v: string) => parseFloat(v);
+  const left = Math.max(0, n(box.left));
+  const top = Math.max(0, n(box.top));
+  const right = Math.min(100, n(box.left) + n(box.width));
+  const bottom = Math.min(100, n(box.top) + n(box.height));
+  return { left: `${left}%`, top: `${top}%`, width: `${right - left}%`, height: `${bottom - top}%`, borderRadius: box.borderRadius };
+}
 const CUSTOM = "custom:";
 
 function formatBytes(bytes: number) {
@@ -52,7 +68,8 @@ export function IphoneTool() {
   const canvas = useRef<HTMLCanvasElement>(null);
   const tone = useRef<"light" | "dark">("light");
   const video = useRef<HTMLVideoElement | null>(null);
-  const [screenBox, setScreenBox] = useState<{ left: string; top: string; width: string; height: string } | null>(null);
+  const [screenBox, setScreenBox] = useState<Box | null>(null);
+  const abort = useRef<AbortController | null>(null);
 
   const customFrameId = settings.deviceId.startsWith(CUSTOM) ? settings.deviceId.slice(CUSTOM.length) : null;
   const customFrame = frames.items.find((item) => item.id === customFrameId) ?? null;
@@ -112,8 +129,9 @@ export function IphoneTool() {
       top: pct(layout.screen.y, layout.H),
       width: pct(layout.screen.width, layout.W),
       height: pct(layout.screen.height, layout.H),
+      borderRadius: `${pct(layout.radius, layout.screen.width)} / ${pct(layout.radius, layout.screen.height)}`,
     };
-    setScreenBox((box) => (box && box.left === next.left && box.top === next.top && box.width === next.width && box.height === next.height ? box : next));
+    setScreenBox((box) => (box && Object.keys(next).every((key) => box[key as keyof Box] === next[key as keyof Box]) ? box : next));
   }, []);
 
   useEffect(() => {
@@ -161,15 +179,16 @@ export function IphoneTool() {
         const [element, hasAudio] = await Promise.all([loadVideo(file), hasAudioTrack(file)]);
         const size = sizeOf(element);
         video.current = element;
-        setMedia({ kind: "video", file, element, size, duration: element.duration, hasAudio });
+        setMedia({ kind: "video", file, element, size, thumb: thumbnail(element, size), duration: element.duration, hasAudio });
         setPalette(paletteFrom(element, 5));
         setPlaying(true);
         setExportKind("video");
         setScale("1");
       } else {
         const element = await loadImage(file);
+        const size = sizeOf(element);
         video.current = null;
-        setMedia({ kind: "image", file, element, size: sizeOf(element) });
+        setMedia({ kind: "image", file, element, size, thumb: element.src });
         setPalette(paletteFrom(element, 5));
         setExportKind("image");
         setScale("2");
@@ -230,27 +249,31 @@ export function IphoneTool() {
   const saveImage = useCallback(async () => {
     try {
       download(await toBlob(renderStill()), `Mockup ${stamp()}.png`);
+      return true;
     } catch (error) {
       toast.error((error as Error).message);
+      return false;
     }
   }, [renderStill]);
 
   const copy = useCallback(async () => {
     try {
       await copyImage(toBlob(renderStill()));
-      toast.success("Copied to clipboard");
+      return true;
     } catch (error) {
-      toast.error((error as Error).message || "Couldn't copy the image.");
+      toast.error((error as Error).message);
+      return false;
     }
   }, [renderStill]);
 
   const saveVideo = useCallback(async () => {
-    if (media?.kind !== "video") return;
+    if (abort.current) {
+      abort.current.abort();
+      return false;
+    }
+    if (media?.kind !== "video") return false;
     const controller = new AbortController();
-    const id = toast.loading("Exporting video…", {
-      description: "0%",
-      action: { label: "Cancel", onAction: () => controller.abort() },
-    });
+    abort.current = controller;
     setExporting(0);
     try {
       const blob = await exportVideo({
@@ -259,17 +282,15 @@ export function IphoneTool() {
         assets: { ...assets, tone: tone.current },
         scale: Number(scale),
         signal: controller.signal,
-        onProgress: (p) => {
-          setExporting(p);
-          toast.update(id, { description: `${Math.round(p * 100)}%` });
-        },
+        onProgress: setExporting,
       });
       download(blob, `Mockup ${stamp()}.mp4`);
-      toast.update(id, { type: "success", title: "Video exported", description: formatBytes(blob.size), action: undefined, duration: 4000 });
+      return true;
     } catch (error) {
-      if ((error as Error).name === "AbortError" || controller.signal.aborted) toast.dismiss(id);
-      else toast.update(id, { type: "error", title: "Export failed", description: (error as Error).message, action: undefined, duration: 8000 });
+      if ((error as Error).name !== "AbortError" && !controller.signal.aborted) toast.error("Export failed", { description: (error as Error).message });
+      return false;
     } finally {
+      abort.current = null;
       setExporting(null);
     }
   }, [assets, media, scale, settings]);
@@ -282,7 +303,7 @@ export function IphoneTool() {
       const index = ZOOMS.indexOf(settings.zoom);
       if (event.key === "+" || event.key === "=") update({ zoom: ZOOMS[Math.min(ZOOMS.length - 1, (index < 0 ? 2 : index) + 1)] });
       else if (event.key === "-") update({ zoom: ZOOMS[Math.max(0, (index < 0 ? 2 : index) - 1)] });
-      else if (event.key === "0") update({ zoom: 0.9 });
+      else if (event.key === "0") update({ zoom: DEFAULT_SETTINGS.zoom });
       else if (event.key === "ArrowUp") update({ position: settings.position === "bottom" ? "center" : "top" });
       else if (event.key === "ArrowDown") update({ position: settings.position === "top" ? "center" : "bottom" });
       else return;
@@ -294,82 +315,82 @@ export function IphoneTool() {
 
   const swatches = useMemo(() => {
     const list = palette.length ? ["#ffffff", "#000000", ...palette] : BASE_SWATCHES;
-    return [...new Set(list.map((c) => c.toLowerCase()))];
+    return [...new Set(list.map((c) => c.toLowerCase()))].slice(0, 7);
   }, [palette]);
 
   const size = canvasSize(settings.aspect);
   const isVideoMedia = media?.kind === "video";
-  const scales = exportKind === "video" ? ["1", "1.5", "2"] : ["1", "2", "3"];
+  const exportsVideo = exportKind === "video" && isVideoMedia;
+  const scales = exportsVideo ? ["1", "1.5", "2"] : ["1", "2", "3"];
+  const activeScale = scales.includes(scale) ? scale : scales[0];
+  const output = `${Math.round(size.width * Number(activeScale))} × ${Math.round(size.height * Number(activeScale))}`;
 
   return (
     <ToolShell
+      title="iPhone mockup"
       meta={[
-        ...(media ? [{ icon: "media" as const, name: "Media", label: `${media.size.width} × ${media.size.height}` }] : []),
-        { icon: "canvas", name: "Canvas", label: settings.aspect },
+        ...(media ? [{ icon: media.kind === "video" ? ("video" as const) : ("media" as const), name: "Media", label: `${media.size.width} × ${media.size.height}` }] : []),
+        { icon: "canvas", name: "Output", label: output },
       ]}
       stage={
         <Stage dragging={dragging} checker={settings.background === "none"}>
           <canvas ref={canvas} role="img" aria-label="Mockup preview" />
           {!media && screenBox && (
-            <button
-              type="button"
-              onClick={chooseMedia}
-              className="absolute flex items-center justify-center p-[6%] text-center text-[clamp(10px,1.4vw,14px)] text-balance text-white/80 transition-colors hover:text-white"
-              style={screenBox}
-            >
-              Click, paste or drop an image or screen recording
-            </button>
+            <DropTarget box={clip(screenBox)} onClick={chooseMedia} label="Drop, paste or click to add a screenshot or recording" hint="PNG, JPEG, MP4 or MOV" />
           )}
         </Stage>
       }
+      actions={
+        <div className="flex gap-2">
+          {exportsVideo ? (
+            <ActionButton done="Exported" shortcut={SAVE_KEY} solid progress={exporting} onAction={saveVideo}>
+              {exporting !== null ? `Cancel · ${Math.round(exporting * 100)}%` : "Export video"}
+            </ActionButton>
+          ) : (
+            <>
+              <ActionButton done="Copied" shortcut={COPY_KEY} disabled={!media} onAction={copy}>
+                Copy
+              </ActionButton>
+              <ActionButton done="Saved" shortcut={SAVE_KEY} solid disabled={!media} onAction={saveImage}>
+                Save
+              </ActionButton>
+            </>
+          )}
+        </div>
+      }
       sidebar={
         <>
+          {media && (
+            <Section title="Media">
+              <MediaRow
+                thumb={media.thumb}
+                title={media.file.name || "Pasted image"}
+                detail={media.kind === "video" ? `${formatBytes(media.file.size)} · ${media.duration.toFixed(1)} s` : formatBytes(media.file.size)}
+                onReplace={chooseMedia}
+                onRemove={() => setMedia(null)}
+              >
+                {media.kind === "video" && (
+                  <IconButton label={playing ? "Pause" : "Play"} onClick={() => setPlaying((p) => !p)}>
+                    {playing ? <path d="M5.5 3.5v9M10.5 3.5v9" /> : <path d="M5 3.5v9l7.5-4.5z" />}
+                  </IconButton>
+                )}
+              </MediaRow>
+              {media.kind === "video" && media.hasAudio && (
+                <SwitchRow label="Include audio" checked={settings.audio} onChange={(audio) => update({ audio })} />
+              )}
+            </Section>
+          )}
+
           <Section
-            title="Media"
+            title="Device"
             action={
-              media && (
-                <Button className="h-6! px-2! text-xs" onClick={() => setMedia(null)}>
-                  Clear
-                </Button>
+              settings.mode === "frame" && (
+                <button type="button" onClick={addFrame} className="text-xs text-(--ui-muted-foreground) transition-colors duration-150 hover:text-(--ui-foreground)">
+                  Upload frame
+                </button>
               )
             }
           >
-            {media ? (
-              <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 text-(--ui-muted-foreground) [&_dd]:text-right [&_dd]:text-(--ui-foreground) [&_dd]:tabular-nums">
-                <dt>Dimensions</dt>
-                <dd>
-                  {media.size.width} × {media.size.height}
-                </dd>
-                <dt>Size</dt>
-                <dd>{formatBytes(media.file.size)}</dd>
-                {media.kind === "video" && (
-                  <>
-                    <dt>Duration</dt>
-                    <dd>{media.duration.toFixed(1)} s</dd>
-                    <dt>Audio</dt>
-                    <dd>{media.hasAudio ? "Yes" : "None"}</dd>
-                  </>
-                )}
-              </dl>
-            ) : (
-              <p className="text-(--ui-muted-foreground)">Images, MP4 or MOV. Paste with ⌘V or drop anywhere.</p>
-            )}
-            <div className="flex gap-2">
-              <Button className="flex-1" onClick={chooseMedia}>
-                {media ? "Replace…" : "Choose…"}
-              </Button>
-              {isVideoMedia && (
-                <Button className="flex-1" onClick={() => setPlaying((p) => !p)}>
-                  {playing ? "Pause" : "Play"}
-                </Button>
-              )}
-            </div>
-            {media?.kind === "video" && media.hasAudio && (
-              <SwitchRow label="Include audio" checked={settings.audio} onChange={(audio) => update({ audio })} />
-            )}
-          </Section>
-
-          <Section title="Device">
             <Choice
               label="Style"
               hideLabel
@@ -383,42 +404,49 @@ export function IphoneTool() {
             />
             {settings.mode === "frame" ? (
               <>
-                <Field className="gap-1.5">
-                  <FieldLabel className="text-(--ui-muted-foreground)">Model</FieldLabel>
-                  <Select
-                    value={settings.deviceId}
-                    onValueChange={(deviceId) => {
-                      if (!deviceId) return;
-                      const next = findDevice(deviceId);
-                      update({ deviceId, colorId: findColor(next, settings.colorId).id });
+                <Select
+                  value={settings.deviceId}
+                  onValueChange={(deviceId) => {
+                    if (!deviceId) return;
+                    const next = findDevice(deviceId);
+                    update({ deviceId, colorId: findColor(next, settings.colorId).id });
+                  }}
+                  items={[
+                    ...DEVICES.map((d) => ({ value: d.id, label: d.name })),
+                    ...frames.items.map((f, i) => ({ value: CUSTOM + f.id, label: `Custom frame ${i + 1}` })),
+                  ]}
+                >
+                  <SelectTrigger aria-label="Model" className="w-full">
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    {DEVICES.map((d) => (
+                      <SelectItem key={d.id} value={d.id}>
+                        {d.name}
+                      </SelectItem>
+                    ))}
+                    {frames.items.length > 0 && <SelectSeparator />}
+                    {frames.items.map((f, i) => (
+                      <SelectItem key={f.id} value={CUSTOM + f.id}>
+                        Custom frame {i + 1}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+                {customFrameId ? (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      frames.remove(customFrameId);
+                      update({ deviceId: DEFAULT_SETTINGS.deviceId });
                     }}
-                    items={[
-                      ...DEVICES.map((d) => ({ value: d.id, label: d.name })),
-                      ...frames.items.map((f, i) => ({ value: CUSTOM + f.id, label: `Custom frame ${i + 1}` })),
-                    ]}
+                    className="self-start text-xs text-(--ui-muted-foreground) transition-colors duration-150 hover:text-(--ui-foreground)"
                   >
-                    <SelectTrigger className="w-full">
-                      <SelectValue />
-                    </SelectTrigger>
-                    <SelectContent>
-                      {DEVICES.map((d) => (
-                        <SelectItem key={d.id} value={d.id}>
-                          {d.name}
-                        </SelectItem>
-                      ))}
-                      {frames.items.length > 0 && <SelectSeparator />}
-                      {frames.items.map((f, i) => (
-                        <SelectItem key={f.id} value={CUSTOM + f.id}>
-                          Custom frame {i + 1}
-                        </SelectItem>
-                      ))}
-                    </SelectContent>
-                  </Select>
-                </Field>
-                {!customFrameId && (
-                  <Field className="gap-1.5">
-                    <FieldLabel className="text-(--ui-muted-foreground)">Color · {color.name}</FieldLabel>
-                    <RadioGroup value={color.id} onValueChange={(colorId) => colorId && update({ colorId })} className="flex-row! gap-2!">
+                    Delete this frame
+                  </button>
+                ) : (
+                  <div className="flex items-center justify-between gap-3">
+                    <RadioGroup aria-label="Color" value={color.id} onValueChange={(colorId) => colorId && update({ colorId })} className="flex-row! gap-2.5!">
                       {device.colors.map((c) => (
                         <Radio
                           key={c.id}
@@ -427,41 +455,26 @@ export function IphoneTool() {
                           render={(props) => (
                             <button
                               {...props}
-                              className="size-6 rounded-full ring-1 ring-black/15 outline-offset-2 ring-inset data-checked:outline-2 data-checked:outline-(--ui-foreground)"
+                              data-swatch=""
+                              className="size-6 rounded-full outline-offset-2 [box-shadow:inset_0_0_0_1px_oklch(0_0_0/0.15)] data-checked:outline-2 data-checked:outline-(--ui-foreground)"
                               style={{ background: c.metal }}
                             />
                           )}
                         />
                       ))}
                     </RadioGroup>
-                  </Field>
+                    <span className="truncate text-(--ui-muted-foreground)">{color.name}</span>
+                  </div>
                 )}
                 {frame?.source === "drawn" && !customFrameId && (
-                  <p className="text-xs text-(--ui-muted-foreground)">
-                    Drawn frame. Add <code className="break-all text-(--ui-foreground)">{decodeURIComponent(bezelPath(device, color).slice(9))}</code> from Apple’s
-                    Design Resources to <code className="text-(--ui-foreground)">public/devices</code> for the real bezel.
+                  <p className="text-xs text-pretty text-(--ui-muted-foreground)">
+                    Drawn stand-in. Add Apple’s bezel PNG to <code className="text-(--ui-foreground)">public/devices</code> for the real frame.
                   </p>
                 )}
-                <div className="flex gap-2">
-                  <Button className="flex-1" onClick={addFrame}>
-                    Upload frame…
-                  </Button>
-                  {customFrameId && (
-                    <Button
-                      className="flex-1"
-                      onClick={() => {
-                        frames.remove(customFrameId);
-                        update({ deviceId: DEFAULT_SETTINGS.deviceId });
-                      }}
-                    >
-                      Remove frame
-                    </Button>
-                  )}
-                </div>
               </>
             ) : (
               <Choice
-                label="Corner radius"
+                label="Corners"
                 value={settings.radius}
                 onChange={(radius) => update({ radius })}
                 options={[
@@ -487,30 +500,19 @@ export function IphoneTool() {
                 { value: "dark", label: "Black" },
               ]}
             />
-            {settings.statusBar !== "none" && (settings.mode !== "frame" || frame?.needsIsland) && <SwitchRow label="Dynamic Island" checked={settings.island} onChange={(island) => update({ island })} />}
+            {settings.statusBar !== "none" && (settings.mode !== "frame" || frame?.needsIsland) && (
+              <SwitchRow label="Dynamic Island" checked={settings.island} onChange={(island) => update({ island })} />
+            )}
           </Section>
 
           <Section title="Layout">
             <Choice label="Canvas" value={settings.aspect} onChange={(aspect) => update({ aspect })} options={ASPECTS} />
-            <Field className="gap-1.5">
-              <FieldLabel className="text-(--ui-muted-foreground)">Zoom</FieldLabel>
-              <Select
-                value={String(settings.zoom)}
-                onValueChange={(zoom) => zoom && update({ zoom: Number(zoom) })}
-                items={ZOOMS.map((z) => ({ value: String(z), label: `${z}×` }))}
-              >
-                <SelectTrigger className="w-full">
-                  <SelectValue />
-                </SelectTrigger>
-                <SelectContent>
-                  {ZOOMS.map((z) => (
-                    <SelectItem key={z} value={String(z)}>
-                      {z}×
-                    </SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
-            </Field>
+            <Choice
+              label="Zoom"
+              value={String(ZOOMS.includes(settings.zoom) ? settings.zoom : DEFAULT_SETTINGS.zoom)}
+              onChange={(zoom) => update({ zoom: Number(zoom) })}
+              options={ZOOMS.map((z) => ({ value: String(z), label: `${z}×` }))}
+            />
             {settings.zoom > 1 && (
               <Choice
                 label="Position"
@@ -566,11 +568,36 @@ export function IphoneTool() {
             )}
           </Section>
 
-          <Section title="App">
-            <div className="flex gap-2">
-              <Button onClick={logo ? () => setLogo(null) : chooseLogo} className="shrink-0">
-                {logo ? "Remove logo" : "Add logo…"}
-              </Button>
+          <Section title="App badge">
+            <div className="flex items-center gap-2">
+              <div className="relative shrink-0">
+                <button
+                  type="button"
+                  onClick={chooseLogo}
+                  aria-label={logo ? "Replace logo" : "Add logo"}
+                  className="flex size-8 items-center justify-center rounded-lg border border-dashed border-(--ui-input) bg-cover bg-center text-(--ui-muted-foreground) transition-[color,border-color,background-color,scale] duration-150 ease-out hover:border-(--ui-foreground) hover:text-(--ui-foreground) active:scale-95 data-filled:border-solid data-filled:border-transparent data-filled:[box-shadow:inset_0_0_0_1px_oklch(0_0_0/0.1)] motion-reduce:transition-none"
+                  data-filled={logo ? "" : undefined}
+                  style={logo ? { backgroundImage: `url(${logo.src})` } : undefined}
+                >
+                  {!logo && (
+                    <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" aria-hidden="true" className="size-4">
+                      <path d="M8 3.5v9M3.5 8h9" />
+                    </svg>
+                  )}
+                </button>
+                {logo && (
+                  <button
+                    type="button"
+                    aria-label="Remove logo"
+                    onClick={() => setLogo(null)}
+                    className="absolute -top-1.5 -right-1.5 flex size-4 items-center justify-center rounded-full bg-(--ui-foreground) text-(--ui-background) before:absolute before:-inset-1.5"
+                  >
+                    <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true" className="size-2">
+                      <path d="m4 4 8 8M12 4l-8 8" />
+                    </svg>
+                  </button>
+                )}
+              </div>
               <Input
                 aria-label="App name"
                 placeholder="App name"
@@ -592,35 +619,15 @@ export function IphoneTool() {
                   setScale(kind === "video" ? "1" : "2");
                 }}
                 options={[
-                  { value: "image", label: "Image" },
-                  { value: "video", label: "Video" },
+                  { value: "image", label: "PNG" },
+                  { value: "video", label: "MP4 · 60 fps" },
                 ]}
               />
             )}
-            <Choice label="Scale" value={scales.includes(scale) ? scale : scales[0]} onChange={setScale} options={scales.map((s) => ({ value: s, label: `${s}×` }))} />
-            <p className="text-(--ui-muted-foreground) tabular-nums">
-              {Math.round(size.width * Number(scale))} × {Math.round(size.height * Number(scale))}
-              {exportKind === "video" && isVideoMedia ? " · MP4 · 60 fps" : " · PNG"}
-            </p>
-            <div className="flex gap-2">
-              {exportKind === "image" && (
-                <Button className="flex-1" disabled={!media} onClick={copy}>
-                  Copy
-                </Button>
-              )}
-              <Button
-                className="flex-1"
-                data-variant="solid"
-                disabled={!media || exporting !== null}
-                onClick={exportKind === "video" && isVideoMedia ? saveVideo : saveImage}
-              >
-                {exporting !== null ? `Exporting ${Math.round(exporting * 100)}%` : exportKind === "video" && isVideoMedia ? "Export video" : "Save image"}
-              </Button>
-            </div>
+            <Choice label="Scale" value={activeScale} onChange={setScale} options={scales.map((s) => ({ value: s, label: `${s}×` }))} />
           </Section>
         </>
       }
     />
   );
 }
-

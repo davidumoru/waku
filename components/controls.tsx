@@ -23,13 +23,14 @@ import {
 } from "@ui-sdk/react/segmented-control";
 import { Slider, SliderControl, SliderIndicator, SliderThumb, SliderTrack, SliderValue } from "@ui-sdk/react/slider";
 import { Switch, SwitchThumb } from "@ui-sdk/react/switch";
-import type { ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
+import { Kbd } from "@/components/shell";
 import { hueGradientCss } from "@/lib/portrait";
 import type { StoredImage } from "@/lib/store";
 
 export function Section({ title, children, action }: { title: string; children: ReactNode; action?: ReactNode }) {
   return (
-    <section className="flex flex-col gap-3 border-b border-(--ui-border) px-5 py-4 last:border-b-0">
+    <section className="flex flex-col gap-3 border-b border-(--ui-border) px-5 pt-4 pb-5 first:pt-[13px] last:border-b-0">
       <div className="flex min-h-6 items-center justify-between gap-2">
         <h2 className="text-[11px] font-medium tracking-[0.06em] text-(--ui-muted-foreground) uppercase">{title}</h2>
         {action}
@@ -154,15 +155,19 @@ export function ColorField({
   onChange: (value: string) => void;
 }) {
   return (
-    <ColorPicker aria-label={label} value={value} onValueChange={onChange} format="hex" className="flex items-center gap-2">
-      <ColorPickerSwatches aria-label={`${label} presets`} className="flex! flex-1 flex-wrap gap-2!">
+    <ColorPicker aria-label={label} value={value} onValueChange={onChange} format="hex" className="w-full max-w-none flex-row! flex-wrap items-center gap-2.5!">
+      <ColorPickerSwatches aria-label={`${label} presets`} className="flex! flex-wrap gap-2.5!">
         {swatches.map((swatch) => (
-          <ColorPickerSwatchItem key={swatch} value={swatch} className="size-6! rounded-full!" />
+          <ColorPickerSwatchItem key={swatch} value={swatch} aria-label={swatch} className="size-6! rounded-full!" />
         ))}
       </ColorPickerSwatches>
       <Popover>
-        <PopoverTrigger aria-label={`Custom ${label.toLowerCase()}`} className="rounded-full p-0.5 ring-1 ring-(--ui-border)">
-          <ColorPickerSwatch className="size-6! rounded-full!" />
+        <PopoverTrigger
+          aria-label={`Custom ${label.toLowerCase()}`}
+          data-swatch=""
+          className="size-6 shrink-0 rounded-full border-0 bg-[conic-gradient(from_180deg,#f43f3f,#f7931e,#f5d90a,#3ddc6b,#22c3e6,#4f6fe0,#f06bb4,#f43f3f)] p-[5px]"
+        >
+          <ColorPickerSwatch className="size-full! rounded-full! ring-2 ring-(--ui-muted)" />
         </PopoverTrigger>
         <PopoverContent sideOffset={8} className="flex w-60 flex-col gap-3 rounded-xl border border-(--ui-border) bg-(--ui-background) p-3 shadow-xl">
           <ColorPickerArea className="h-36 rounded-md">
@@ -197,35 +202,175 @@ export function ImageLibrary({
   onRemove: (id: string) => void;
 }) {
   return (
-    <div className="flex flex-col gap-2">
-      <div className="flex flex-wrap items-center gap-2">
-        {items.length > 0 && (
-          <RadioGroup aria-label={label} value={value} onValueChange={(id) => id && onChange(id)} className="flex-row! flex-wrap gap-2!">
-            {items.map((item, index) => (
+    <div className="flex flex-wrap items-center gap-2">
+      {items.length > 0 && (
+        <RadioGroup aria-label={label} value={value} onValueChange={(id) => id && onChange(id)} className="contents!">
+          {items.map((item, index) => (
+            <div key={item.id} className="group relative">
               <Radio
-                key={item.id}
                 value={item.id}
                 aria-label={`${label} ${index + 1}`}
                 render={(props) => (
                   <button
                     {...props}
-                    className="size-11 rounded-md bg-cover bg-center ring-1 ring-black/10 outline-offset-2 data-checked:outline-2 data-checked:outline-(--ui-foreground)"
+                    data-swatch=""
+                    className="block size-12 rounded-lg bg-cover bg-center outline-offset-2 [box-shadow:inset_0_0_0_1px_oklch(0_0_0/0.1)] data-checked:outline-2 data-checked:outline-(--ui-foreground)"
                     style={{ backgroundImage: `url(${item.url})` }}
                   />
                 )}
               />
-            ))}
-          </RadioGroup>
-        )}
-        <Button onClick={onAdd} className="h-11! px-3!">
-          Add image…
-        </Button>
-      </div>
-      {value && items.some((item) => item.id === value) && (
-        <Button onClick={() => onRemove(value)} className="self-start text-(--ui-muted-foreground)">
-          Remove selected
-        </Button>
+              {item.id === value && (
+                <button
+                  type="button"
+                  aria-label={`Remove ${label.toLowerCase()} ${index + 1}`}
+                  onClick={() => onRemove(item.id)}
+                  className="absolute -top-2 -right-2 flex size-5 items-center justify-center rounded-full bg-(--ui-foreground) text-(--ui-background) shadow-sm transition-[scale,opacity] duration-150 ease-out before:absolute before:-inset-1.5 hover:scale-110 active:scale-95 motion-reduce:transition-none"
+                >
+                  <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true" className="size-2.5">
+                    <path d="m4 4 8 8M12 4l-8 8" />
+                  </svg>
+                </button>
+              )}
+            </div>
+          ))}
+        </RadioGroup>
       )}
+      <button
+        type="button"
+        onClick={onAdd}
+        aria-label={`Add ${label.toLowerCase()}`}
+        className="flex size-12 items-center justify-center rounded-lg border border-dashed border-(--ui-input) text-(--ui-muted-foreground) transition-[color,border-color,background-color,scale] duration-150 ease-out hover:border-(--ui-foreground) hover:bg-(--ui-background) hover:text-(--ui-foreground) active:scale-95 motion-reduce:transition-none"
+      >
+        <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" aria-hidden="true" className="size-4">
+          <path d="M8 3.5v9M3.5 8h9" />
+        </svg>
+      </button>
     </div>
   );
 }
+
+const SWAP = "absolute inset-0 flex items-center justify-center gap-1.5 transition-[opacity,scale,filter] duration-300 ease-[cubic-bezier(0.2,0,0,1)] motion-reduce:transition-none";
+
+export function ActionButton({
+  children,
+  done,
+  shortcut,
+  onAction,
+  solid,
+  disabled,
+  progress,
+}: {
+  children: ReactNode;
+  done: string;
+  shortcut?: { key: string; label: string };
+  onAction: () => Promise<boolean | void>;
+  solid?: boolean;
+  disabled?: boolean;
+  progress?: number | null;
+}) {
+  const [state, setState] = useState<"idle" | "done">("idle");
+  const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  useEffect(() => () => clearTimeout(timer.current), []);
+  const run = async () => {
+    const ok = await onAction();
+    if (ok === false) return;
+    setState("done");
+    clearTimeout(timer.current);
+    timer.current = setTimeout(() => setState("idle"), 1600);
+  };
+  const latest = useRef(run);
+  useEffect(() => {
+    latest.current = run;
+  });
+  useEffect(() => {
+    if (!shortcut || disabled) return;
+    const onKey = (event: KeyboardEvent) => {
+      if (!(event.metaKey || event.ctrlKey) || event.shiftKey || event.altKey || event.key.toLowerCase() !== shortcut.key) return;
+      const target = event.target as HTMLElement;
+      if (/^(INPUT|TEXTAREA)$/.test(target.tagName) || target.isContentEditable) return;
+      if (shortcut.key === "c" && window.getSelection()?.toString()) return;
+      event.preventDefault();
+      latest.current();
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [shortcut, disabled]);
+  const idle = state === "idle";
+  return (
+    <Button
+      data-variant={solid ? "solid" : undefined}
+      disabled={disabled}
+      onClick={progress === undefined ? run : () => void run()}
+      aria-keyshortcuts={shortcut && progress == null ? `Meta+${shortcut.key.toUpperCase()}` : undefined}
+      className="relative flex-1 overflow-hidden"
+    >
+      {progress != null && (
+        <span aria-hidden="true" className="absolute inset-y-0 left-0 bg-current/15 transition-[width] duration-200 ease-out motion-reduce:transition-none" style={{ width: `${progress * 100}%` }} />
+      )}
+      <span aria-hidden={!idle} className={`${SWAP} ${idle ? "" : "scale-[0.25] opacity-0 blur-[4px]"}`}>
+        {children}
+        {shortcut && progress == null && <span aria-hidden="true" className="opacity-60"><Kbd>{shortcut.label}</Kbd></span>}
+      </span>
+      <span aria-hidden={idle} className={`${SWAP} ${idle ? "scale-[0.25] opacity-0 blur-[4px]" : ""}`}>
+        <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" className="size-3.5">
+          <path d="m3.5 8.5 3 3 6-7" />
+        </svg>
+        {done}
+      </span>
+      <span aria-hidden="true" className="invisible flex gap-1.5">{children}{shortcut && <Kbd>{shortcut.label}</Kbd>}</span>
+      <span role="status" className="sr-only">{idle ? "" : done}</span>
+    </Button>
+  );
+}
+
+function IconButton({ label, onClick, children }: { label: string; onClick: () => void; children: ReactNode }) {
+  return (
+    <Button aria-label={label} onClick={onClick} className="size-8! shrink-0 p-0! text-(--ui-muted-foreground) hover:text-(--ui-foreground)">
+      <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" className="size-4">
+        {children}
+      </svg>
+    </Button>
+  );
+}
+
+export function MediaRow({
+  thumb,
+  title,
+  detail,
+  onReplace,
+  onRemove,
+  children,
+}: {
+  thumb: string;
+  title: string;
+  detail: string;
+  onReplace: () => void;
+  onRemove: () => void;
+  children?: ReactNode;
+}) {
+  return (
+    <div className="flex items-center gap-3">
+      <span
+        aria-hidden="true"
+        className="size-10 shrink-0 rounded-md bg-(--ui-background) bg-cover bg-center [box-shadow:inset_0_0_0_1px_oklch(0_0_0/0.1)]"
+        style={{ backgroundImage: `url(${thumb})` }}
+      />
+      <div className="flex min-w-0 flex-1 flex-col">
+        <span className="truncate font-medium" title={title}>
+          {title}
+        </span>
+        <span className="text-xs text-(--ui-muted-foreground) tabular-nums">{detail}</span>
+      </div>
+      {children}
+      <IconButton label="Replace" onClick={onReplace}>
+        <path d="M2.5 8a5.5 5.5 0 0 1 9.5-3.75M13.5 8A5.5 5.5 0 0 1 4 11.75" />
+        <path d="M12.5 2v2.5H10M3.5 14v-2.5H6" />
+      </IconButton>
+      <IconButton label="Remove" onClick={onRemove}>
+        <path d="m4.5 4.5 7 7M11.5 4.5l-7 7" />
+      </IconButton>
+    </div>
+  );
+}
+
+export { IconButton };
