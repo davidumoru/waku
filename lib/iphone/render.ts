@@ -2,7 +2,7 @@ import { averageColor, context, cover, luminance, roundRect, softBlur, type Draw
 import { fillHue, fillImage, hueColor } from "../portrait";
 import type { FrameAsset } from "./frame";
 import { drawShadow, type ShadowPreset } from "./shadow";
-import { coverOriginal, drawStatusBar, type StatusBarMode } from "./status-bar";
+import { coverOriginal, drawStatusBar, isScreenshot, type StatusBarMode } from "./status-bar";
 
 export type Aspect = "1:1" | "4:5" | "9:16" | "16:9";
 export type DeviceMode = "frame" | "border" | "none";
@@ -185,9 +185,9 @@ export function renderMockup(
       target.imageSmoothingQuality = "high";
       target.drawImage(assets.media, fill.x, fill.y, fill.width, fill.height);
       if (settings.statusBar !== "none") {
-        coverOriginal(target, assets.media, assets.mediaSize, fill, screen);
+        if (isScreenshot(assets.mediaSize, screen)) coverOriginal(target, assets.media, assets.mediaSize, fill, screen);
         const tone = settings.statusBar === "auto" ? assets.tone : settings.statusBar;
-        drawStatusBar(target, screen, tone, settings.island && (!framed || assets.frame!.needsIsland), assets.font);
+        drawStatusBar(target, screen, tone, settings.island && (!framed || assets.frame!.needsIsland));
       }
     } else if (placeholder) {
       target.fillStyle = "#1c1c1e";
