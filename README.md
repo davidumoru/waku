@@ -12,14 +12,14 @@ pnpm dev
 
 ## Device bezels
 
-Without bezel images the iPhone tool draws its own frames. For Apple's, download the iPhone product bezels from [Apple Design Resources](https://developer.apple.com/design/resources/) (iPhone 16, 17, 18 and Duo), open each disk image and copy the `Portrait.png` files from its `PNG` folder into `public/devices`, keeping their names:
+The iPhone frames in `public/devices` are Apple's product bezels from [Apple Design Resources](https://developer.apple.com/design/resources/), converted to WebP. Apple's license doesn't allow redistributing them, so keep this repository private. To add or refresh them, open each `Bezel-iPhone-*.dmg` and convert the portrait PNGs, keeping their names:
 
 ```sh
 for f in ~/Downloads/Bezel-iPhone-*.dmg; do
   m=$(mktemp -d); hdiutil attach -readonly -nobrowse -mountpoint "$m" "$f" >/dev/null
-  find "$m/PNG" -name '*Portrait.png' -exec cp {} public/devices/ \;
+  find "$m/PNG" -name '*Portrait.png' -exec sh -c 'cwebp -quiet -q 90 -alpha_q 100 -exact -m 6 "$1" -o "public/devices/$(basename "${1%.png}").webp"' _ {} \;
   hdiutil detach -quiet "$m"
 done
 ```
 
-Apple's license doesn't allow redistributing the bezels, so `public/devices/*.png` is gitignored. The screen shape is read from each image's transparent screen, so any other bezel PNG can be added from the tool with **Upload frame**.
+Any other bezel PNG can be added from the tool with **Upload frame**; its screen is found from the transparent area.

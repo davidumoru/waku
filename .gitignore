@@ -40,5 +40,4 @@ yarn-error.log*
 *.tsbuildinfo
 next-env.d.ts
 
-# apple bezels are licensed for local use only
 /public/devices/*.png
