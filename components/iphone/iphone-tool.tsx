@@ -8,7 +8,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { ActionButton, Choice, ColorField, HueSlider, IconButton, ImageLibrary, MediaRow, Section, SwitchRow } from "@/components/controls";
 import { DropTarget, Stage, ToolShell, type Box } from "@/components/shell";
 import { createCanvas, paletteFrom, sizeOf, toBlob, type Size } from "@/lib/canvas";
-import { copyImage, download, isImage, isVideo, loadImage, loadVideo, pickFile, stamp, useFileIntake } from "@/lib/files";
+import { copyImage, download, formatBytes, isImage, isVideo, loadImage, loadVideo, pickFile, stamp, thumbnail, useFileIntake } from "@/lib/files";
 import { DEVICES, findColor, findDevice } from "@/lib/iphone/devices";
 import { frameFromImage, loadFrame, type FrameAsset } from "@/lib/iphone/frame";
 import {
@@ -20,7 +20,7 @@ import {
   type Assets,
 } from "@/lib/iphone/render";
 import { autoTone } from "@/lib/iphone/status-bar";
-import { exportVideo, hasAudioTrack } from "@/lib/iphone/video";
+import { exportVideo, hasAudioTrack } from "@/lib/video";
 import { useImageLibrary, usePersistentState } from "@/lib/store";
 
 type Media =
@@ -33,13 +33,6 @@ const SWATCH =
 const COPY_KEY = { key: "c", label: "⌘C" };
 const SAVE_KEY = { key: "s", label: "⌘S" };
 
-function thumbnail(source: HTMLImageElement | HTMLVideoElement, size: Size) {
-  const canvas = createCanvas(80, 80);
-  const scale = Math.max(80 / size.width, 80 / size.height);
-  canvas.getContext("2d")!.drawImage(source, (80 - size.width * scale) / 2, (80 - size.height * scale) / 2, size.width * scale, size.height * scale);
-  return canvas.toDataURL("image/jpeg", 0.8);
-}
-
 function clip(box: Box): Box {
   const n = (v: string) => parseFloat(v);
   const left = Math.max(0, n(box.left));
@@ -49,10 +42,6 @@ function clip(box: Box): Box {
   return { left: `${left}%`, top: `${top}%`, width: `${right - left}%`, height: `${bottom - top}%`, borderRadius: box.borderRadius };
 }
 const CUSTOM = "custom:";
-
-function formatBytes(bytes: number) {
-  return bytes > 1e6 ? `${(bytes / 1e6).toFixed(1)} MB` : `${Math.round(bytes / 1e3)} KB`;
-}
 
 export function IphoneTool() {
   const [settings, update] = usePersistentState("waku:iphone", DEFAULT_SETTINGS);
@@ -281,13 +270,22 @@ export function IphoneTool() {
     abort.current = controller;
     setExporting(0);
     try {
+      const factor = Number(scale);
+      const base = canvasSize(settings.aspect);
+      const target = createCanvas(1, 1);
+      let frameTone = tone.current;
       const blob = await exportVideo({
         file: media.file,
-        settings,
-        assets: { ...assets, tone: tone.current },
-        scale: Number(scale),
+        size: { width: base.width * factor, height: base.height * factor },
+        audio: settings.audio,
         signal: controller.signal,
         onProgress: setExporting,
+        draw: (frame, index) => {
+          const mediaSize = { width: frame.width, height: frame.height };
+          if (settings.statusBar === "auto" && index % 30 === 0) frameTone = autoTone(frame, mediaSize);
+          renderMockup(target, settings, { ...assets, media: frame, mediaSize, tone: frameTone }, { scale: factor });
+          return target;
+        },
       });
       download(blob, `Mockup ${stamp()}.mp4`);
       return true;

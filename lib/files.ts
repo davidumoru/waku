@@ -1,6 +1,18 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { createCanvas, type Size } from "./canvas";
+
+export function thumbnail(source: HTMLImageElement | HTMLVideoElement, size: Size) {
+  const canvas = createCanvas(80, 80);
+  const scale = Math.max(80 / size.width, 80 / size.height);
+  canvas.getContext("2d")!.drawImage(source, (80 - size.width * scale) / 2, (80 - size.height * scale) / 2, size.width * scale, size.height * scale);
+  return canvas.toDataURL("image/jpeg", 0.8);
+}
+
+export function formatBytes(bytes: number) {
+  return bytes > 1e6 ? `${(bytes / 1e6).toFixed(1)} MB` : `${Math.round(bytes / 1e3)} KB`;
+}
 
 export function loadImage(src: string | Blob) {
   const url = typeof src === "string" ? src : URL.createObjectURL(src);
