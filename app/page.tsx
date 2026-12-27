@@ -1,11 +1,12 @@
+import Image, { type StaticImageData } from "next/image";
 import Link from "next/link";
-import type { ReactNode } from "react";
-import { MockupPreview, PortraitPreview } from "@/components/previews";
 import { Mark } from "@/components/shell";
+import browserPreview from "@/public/previews/browser.webp";
+import iphonePreview from "@/public/previews/iphone.webp";
 
-const TOOLS: { href: string; title: string; description: string; preview: ReactNode }[] = [
-  { href: "/browser", title: "Browser", description: "Screenshots in Arc-style glass", preview: <PortraitPreview /> },
-  { href: "/iphone", title: "iPhone", description: "Screens and recordings in a real bezel", preview: <MockupPreview /> },
+const TOOLS: { href: string; title: string; description: string; preview: StaticImageData }[] = [
+  { href: "/browser", title: "Browser", description: "Screenshots in Arc-style glass", preview: browserPreview },
+  { href: "/iphone", title: "iPhone", description: "Screens and recordings in a real bezel", preview: iphonePreview },
 ];
 
 export default function Home() {
@@ -22,8 +23,15 @@ export default function Home() {
               href={tool.href}
               className="group flex flex-col gap-3 rounded-2xl border border-(--ui-border) bg-(--ui-background) p-2 pb-3 no-underline transition-[border-color,scale] duration-150 ease-out hover:border-(--ui-input) active:scale-[0.99] motion-reduce:transition-none"
             >
-              <div className="overflow-hidden rounded-lg bg-(--ui-muted) [&>canvas]:transition-[scale] [&>canvas]:duration-300 [&>canvas]:ease-[cubic-bezier(0.2,0,0,1)] group-hover:[&>canvas]:scale-[1.02] motion-reduce:[&>canvas]:transition-none">
-                {tool.preview}
+              <div className="overflow-hidden rounded-lg bg-(--ui-muted)">
+                <Image
+                  src={tool.preview}
+                  alt=""
+                  loading="eager"
+                  placeholder="blur"
+                  sizes="(min-width: 640px) 370px, 100vw"
+                  className="aspect-[16/10] w-full object-cover transition-[scale] duration-300 ease-[cubic-bezier(0.2,0,0,1)] group-hover:scale-[1.02] motion-reduce:transition-none"
+                />
               </div>
               <div className="flex items-baseline justify-between gap-3 px-2">
                 <span className="font-medium">{tool.title}</span>
