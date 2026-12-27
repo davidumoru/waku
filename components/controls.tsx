@@ -239,10 +239,21 @@ export function ActionButton({
   progress?: number | null;
 }) {
   const [state, setState] = useState<"idle" | "done">("idle");
+  const [pending, setPending] = useState(false);
+  const running = useRef(false);
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
   useEffect(() => () => clearTimeout(timer.current), []);
+  const cancellable = progress !== undefined;
   const run = async () => {
-    const ok = await onAction();
+    if (running.current) return;
+    if (!cancellable) {
+      running.current = true;
+      setPending(true);
+    }
+    const ok = await onAction().finally(() => {
+      running.current = false;
+      setPending(false);
+    });
     if (ok === false) return;
     setState("done");
     clearTimeout(timer.current);
@@ -266,14 +277,15 @@ export function ActionButton({
     <Button
       data-variant={solid ? "solid" : undefined}
       disabled={disabled}
-      onClick={progress === undefined ? run : () => void run()}
+      onClick={() => void run()}
       aria-keyshortcuts={shortcut && progress == null ? `Meta+${shortcut.key.toUpperCase()}` : undefined}
-      className="relative flex-1 overflow-hidden"
+      aria-busy={pending || undefined}
+      className="relative flex-1 overflow-hidden aria-busy:cursor-progress"
     >
       {progress != null && (
         <span aria-hidden="true" className="absolute inset-y-0 left-0 bg-current/15 transition-[width] duration-200 ease-out motion-reduce:transition-none" style={{ width: `${progress * 100}%` }} />
       )}
-      <span className="relative grid">
+      <span className={`relative grid transition-opacity duration-150 motion-reduce:transition-none ${pending ? "opacity-60 delay-150" : ""}`}>
         <span aria-hidden={!idle} className={`${SWAP} ${idle ? "" : "scale-[0.25] opacity-0 blur-[4px]"}`}>
           {children}
           {shortcut && progress == null && <span aria-hidden="true" className="opacity-60"><Kbd>{shortcut.label}</Kbd></span>}
