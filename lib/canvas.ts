@@ -39,11 +39,15 @@ export function inset(rect: Rect, amount: number): Rect {
 }
 
 // Downscaling and scaling back up approximates a gaussian blur, and works where ctx.filter doesn't (Safari).
+let blurLayer: HTMLCanvasElement | null = null;
+
 export function softBlur(source: Drawable, size: Size, factor: number, saturate = 1) {
-  const small = createCanvas(Math.max(2, size.width / factor), Math.max(2, size.height / factor));
+  const small = (blurLayer ??= createCanvas(1, 1));
+  small.width = Math.max(2, Math.round(size.width / factor));
+  small.height = Math.max(2, Math.round(size.height / factor));
   const ctx = context(small);
   ctx.imageSmoothingQuality = "high";
-  if (saturate !== 1) ctx.filter = `saturate(${saturate})`;
+  ctx.filter = saturate === 1 ? "none" : `saturate(${saturate})`;
   ctx.drawImage(source, 0, 0, small.width, small.height);
   return small;
 }
@@ -73,9 +77,11 @@ export function luminance([r, g, b]: Rgb) {
   return (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255;
 }
 
+let probe: CanvasRenderingContext2D | null = null;
+
 export function averageColor(source: Drawable, region: Rect): Rgb {
-  const probe = createCanvas(8, 8);
-  const ctx = context(probe, { willReadFrequently: true });
+  const ctx = (probe ??= context(createCanvas(8, 8), { willReadFrequently: true }));
+  ctx.clearRect(0, 0, 8, 8);
   ctx.drawImage(source, region.x, region.y, region.width, region.height, 0, 0, 8, 8);
   const data = ctx.getImageData(0, 0, 8, 8).data;
   let r = 0, g = 0, b = 0, n = 0;

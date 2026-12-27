@@ -122,9 +122,9 @@ function drawBackground(ctx: CanvasRenderingContext2D, settings: MockupSettings,
 
 let bodyFont: string | null = null;
 
-function drawBadge(ctx: CanvasRenderingContext2D, canvas: HTMLCanvasElement, logo: Drawable | null, name: string, W: number, H: number, u: number) {
+function drawBadge(ctx: CanvasRenderingContext2D, canvas: HTMLCanvasElement, logo: Drawable | null, name: string, W: number, H: number, u: number, color?: string) {
   const text = name.trim();
-  if (!logo && !text) return;
+  if (!logo && !text) return color;
   const margin = 56 * u;
   const logoSize = 90 * u;
   ctx.save();
@@ -152,12 +152,13 @@ function drawBadge(ctx: CanvasRenderingContext2D, canvas: HTMLCanvasElement, log
   }
   if (text) {
     const x = left + (logo ? logoSize + gap : 0);
-    const behind = averageColor(canvas, { x, y: top, width: Math.max(1, textWidth), height: logoSize });
-    ctx.fillStyle = luminance(behind) > 0.6 ? "#0a0a0a" : "#ffffff";
+    color ??= luminance(averageColor(canvas, { x, y: top, width: Math.max(1, textWidth), height: logoSize })) > 0.6 ? "#0a0a0a" : "#ffffff";
+    ctx.fillStyle = color;
     ctx.textBaseline = "middle";
     ctx.fillText(text, x, top + logoSize / 2);
   }
   ctx.restore();
+  return color;
 }
 
 let screenLayer: HTMLCanvasElement | null = null;
@@ -166,7 +167,7 @@ export function renderMockup(
   canvas: HTMLCanvasElement,
   settings: MockupSettings,
   assets: Assets,
-  { scale, placeholder = false }: { scale: number; placeholder?: boolean },
+  { scale, placeholder = false, badgeColor }: { scale: number; placeholder?: boolean; badgeColor?: string },
 ) {
   const layout = layoutMockup(settings, assets, scale);
   const { W, H, u, framed, device, screen, radius } = layout;
@@ -236,6 +237,5 @@ export function renderMockup(
     ctx.drawImage(assets.frame!.image, device.x, device.y, device.width, device.height);
   }
 
-  drawBadge(ctx, canvas, assets.logo, settings.appName, W, H, u);
-  return layout;
+  return { ...layout, badgeColor: drawBadge(ctx, canvas, assets.logo, settings.appName, W, H, u, badgeColor) };
 }

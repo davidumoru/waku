@@ -164,9 +164,13 @@ export function renderPortrait(
 ) {
   const { size, page: pageRect, corner } = portraitLayout(pageSize, framing);
   const scale = width ? width / size.width : 1;
-  canvas.width = Math.round(size.width * scale);
-  canvas.height = Math.round(size.height * scale);
+  const pixelWidth = Math.round(size.width * scale);
+  const pixelHeight = Math.round(size.height * scale);
+  if (canvas.width !== pixelWidth) canvas.width = pixelWidth;
+  if (canvas.height !== pixelHeight) canvas.height = pixelHeight;
   const ctx = context(canvas);
+  ctx.setTransform(1, 0, 0, 1, 0, 0);
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
   ctx.setTransform(scale, 0, 0, scale, 0, 0);
   const unit = pageRect.width / PAGE_WIDTH;
   fillBackground(ctx, { x: 0, y: 0, width: size.width, height: size.height }, background);

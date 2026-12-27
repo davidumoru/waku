@@ -104,14 +104,18 @@ export function IphoneTool() {
     if (!target) return;
     const auto = settings.statusBar === "auto" && media;
     let tone = auto ? autoTone(media.element, media.size) : assets.tone;
-    const draw = () => renderMockup(target, settings, { ...assets, tone }, { scale: 1, placeholder: true });
+    let badgeColor: string | undefined;
+    const draw = () => {
+      badgeColor = renderMockup(target, settings, { ...assets, tone }, { scale: 1, placeholder: true, badgeColor }).badgeColor;
+    };
     draw();
     if (media?.kind !== "video") return;
-    let toned = performance.now();
+    let sampled = performance.now();
     return onVideoFrame(media.element, (now) => {
-      if (auto && now - toned > 500) {
-        tone = autoTone(media.element, media.size);
-        toned = now;
+      if (now - sampled > 500) {
+        if (auto) tone = autoTone(media.element, media.size);
+        badgeColor = undefined;
+        sampled = now;
       }
       draw();
     });
@@ -163,6 +167,7 @@ export function IphoneTool() {
     const base = canvasSize(settings.aspect);
     const target = createCanvas(1, 1);
     let tone = assets.tone;
+    let badgeColor: string | undefined;
     return exporter.run(`Mockup ${stamp()}.mp4`, (signal, onProgress) =>
       exportVideo({
         file: media.file,
@@ -172,8 +177,11 @@ export function IphoneTool() {
         onProgress,
         draw: (frame, index) => {
           const mediaSize = { width: frame.width, height: frame.height };
-          if (settings.statusBar === "auto" && index % 30 === 0) tone = autoTone(frame, mediaSize);
-          renderMockup(target, settings, { ...assets, media: frame, mediaSize, tone }, { scale: factor });
+          if (index % 30 === 0) {
+            if (settings.statusBar === "auto") tone = autoTone(frame, mediaSize);
+            badgeColor = undefined;
+          }
+          badgeColor = renderMockup(target, settings, { ...assets, media: frame, mediaSize, tone }, { scale: factor, badgeColor }).badgeColor;
           return target;
         },
       }),
