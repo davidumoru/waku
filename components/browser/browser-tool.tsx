@@ -29,7 +29,7 @@ const VIDEO_WIDTHS = ["original", "2544", "1920"] as const;
 const PREVIEW_WIDTH = 1800;
 
 export function BrowserTool() {
-  const [settings, update] = usePersistentState("waku:browser", DEFAULTS);
+  const [settings, update, loaded] = usePersistentState("waku:browser", DEFAULTS);
   const library = useImageLibrary("backgrounds");
   const [exportsVideo, setExportsVideo] = useState(false);
   const { media: page, playing, setPlaying, choose, remove, dragging } = useMedia({
@@ -57,13 +57,13 @@ export function BrowserTool() {
 
   useEffect(() => {
     const source = page?.element ?? placeholder;
-    if (!canvas.current || !source) return;
+    if (!loaded || !canvas.current || !source) return;
     const target = canvas.current;
     const size = page?.size ?? sizeOf(source);
     const draw = () => renderPortrait(target, source, size, background, framing, Math.min(PREVIEW_WIDTH, size.width * 1.2));
     draw();
     if (page?.kind === "video") return onVideoFrame(page.element, draw);
-  }, [page, placeholder, background, framing]);
+  }, [loaded, page, placeholder, background, framing]);
 
   const addWallpaper = async () => {
     const file = await pickFile("image/*");
@@ -118,6 +118,7 @@ export function BrowserTool() {
   return (
     <ToolShell
       title="Browser frame"
+      ready={loaded}
       meta={[
         ...mediaMeta(page),
         { icon: "canvas", name: "Output", label: page ? renderSizeLabel(page.size, framing, video ? videoWidth : settings.width, video) : SHAPES.find((s) => s.value === settings.shape)!.label },

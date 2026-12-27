@@ -31,7 +31,7 @@ const SWATCH =
 const CUSTOM = "custom:";
 
 export function IphoneTool() {
-  const [settings, update] = usePersistentState("waku:iphone", DEFAULT_SETTINGS);
+  const [settings, update, loaded] = usePersistentState("waku:iphone", DEFAULT_SETTINGS);
   const backgrounds = useImageLibrary("backgrounds");
   const frames = useImageLibrary("frames");
   const [frame, setFrame] = useState<FrameAsset | null>(null);
@@ -92,7 +92,7 @@ export function IphoneTool() {
 
   useEffect(() => {
     const target = canvas.current;
-    if (!target) return;
+    if (!loaded || !target) return;
     const auto = settings.statusBar === "auto" && media;
     let tone = auto ? autoTone(media.element, media.size) : assets.tone;
     let badgeColor: string | undefined;
@@ -110,7 +110,7 @@ export function IphoneTool() {
       }
       draw();
     });
-  }, [media, settings, assets]);
+  }, [loaded, media, settings, assets]);
 
   const addFrame = async () => {
     const file = await pickFile("image/png,image/webp");
@@ -213,6 +213,7 @@ export function IphoneTool() {
   return (
     <ToolShell
       title="iPhone mockup"
+      ready={loaded}
       meta={[
         ...mediaMeta(media),
         { icon: "canvas", name: "Output", label: output },

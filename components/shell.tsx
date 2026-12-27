@@ -34,12 +34,14 @@ export function ToolShell({
   sidebar,
   actions,
   meta = [],
+  ready,
 }: {
   title: string;
   stage: ReactNode;
   sidebar: ReactNode;
   actions: ReactNode;
   meta?: Meta[];
+  ready: boolean;
 }) {
   const pathname = usePathname();
   return (
@@ -86,7 +88,10 @@ export function ToolShell({
         )}
       </main>
       <aside className="flex w-full shrink-0 flex-col md:w-[340px]">
-        <div className="flex flex-1 flex-col md:min-h-0 md:overflow-y-auto">{sidebar}</div>
+        {/* Remounting once saved settings load keeps the segmented controls from sliding over from the defaults. */}
+        <div key={String(ready)} className={`flex flex-1 flex-col md:min-h-0 md:overflow-y-auto ${ready ? "" : "invisible"}`}>
+          {sidebar}
+        </div>
         <div className="sticky bottom-0 flex flex-col gap-3 border-t border-(--ui-border) bg-(--ui-muted) px-5 pt-4 pb-3">{actions}</div>
       </aside>
     </div>
