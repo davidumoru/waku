@@ -12,7 +12,7 @@ pnpm dev
 
 ## Device bezels
 
-The iPhone frames in `public/devices` are Apple's product bezels from [Apple Design Resources](https://developer.apple.com/design/resources/), converted to WebP. Apple's license doesn't allow redistributing them, so keep this repository private. To add or refresh them, open each `Bezel-iPhone-*.dmg` and convert the portrait PNGs, keeping their names:
+The iPhone frames in `public/devices` are Apple's product bezels from [Apple Design Resources](https://developer.apple.com/design/resources/), converted to WebP. They belong to Apple, are covered by Apple's license rather than this repository's, and aren't for reuse outside this tool. To add or refresh them, open each `Bezel-iPhone-*.dmg` and convert the portrait PNGs, keeping their names:
 
 ```sh
 for f in ~/Downloads/Bezel-iPhone-*.dmg; do
