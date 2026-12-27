@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Fragment, type CSSProperties, type ReactNode } from "react";
+import { Fragment, type ReactNode } from "react";
 
 const TOOLS = [
   { href: "/browser", label: "Browser" },
@@ -113,14 +113,38 @@ export function Stage({ children, dragging, checker }: { children: ReactNode; dr
   );
 }
 
-export type Box = { left: string; top: string; width: string; height: string; borderRadius?: string };
+export type Box = { x: number; y: number; width: number; height: number };
 
-export function DropTarget({ box, label, hint, onClick, tone = "light" }: { box: Box; label: string; hint?: ReactNode; onClick: () => void; tone?: "light" | "dark" }) {
+const percent = (value: number) => `${value * 100}%`;
+
+export function DropTarget({
+  box,
+  radius,
+  label,
+  hint,
+  onClick,
+  tone = "light",
+}: {
+  box: Box;
+  radius: string;
+  label: string;
+  hint?: ReactNode;
+  onClick: () => void;
+  tone?: "light" | "dark";
+}) {
+  const left = Math.max(0, box.x);
+  const top = Math.max(0, box.y);
   return (
     <button
       type="button"
       onClick={onClick}
-      style={box as CSSProperties}
+      style={{
+        left: percent(left),
+        top: percent(top),
+        width: percent(Math.min(1, box.x + box.width) - left),
+        height: percent(Math.min(1, box.y + box.height) - top),
+        borderRadius: radius,
+      }}
       data-tone={tone}
       className="group absolute flex flex-col items-center justify-center gap-2 overflow-hidden p-4 text-center outline-offset-[-6px] focus-visible:outline-2 focus-visible:outline-current data-[tone=dark]:text-black/55 data-[tone=light]:text-white/70"
     >

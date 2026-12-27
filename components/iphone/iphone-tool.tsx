@@ -30,15 +30,6 @@ const SWATCH =
   "size-[22px] rounded-full shadow-[inset_0_0_0_1px_rgb(0_0_0/0.14),inset_0_1px_0_rgb(255_255_255/0.3)] ring-offset-2 ring-offset-(--ui-muted) outline-offset-4 transition-[box-shadow,scale] duration-150 ease-out hover:ring-[1.5px] hover:ring-(--ui-input) data-checked:ring-[1.5px] data-checked:ring-(--ui-foreground) motion-reduce:transition-none";
 const CUSTOM = "custom:";
 
-function clip(box: Box): Box {
-  const n = (v: string) => parseFloat(v);
-  const left = Math.max(0, n(box.left));
-  const top = Math.max(0, n(box.top));
-  const right = Math.min(100, n(box.left) + n(box.width));
-  const bottom = Math.min(100, n(box.top) + n(box.height));
-  return { left: `${left}%`, top: `${top}%`, width: `${right - left}%`, height: `${bottom - top}%`, borderRadius: box.borderRadius };
-}
-
 export function IphoneTool() {
   const [settings, update] = usePersistentState("waku:iphone", DEFAULT_SETTINGS);
   const backgrounds = useImageLibrary("backgrounds");
@@ -216,15 +207,8 @@ export function IphoneTool() {
   const scales = exportsVideo ? ["1", "1.5", "2"] : ["1", "2", "3"];
   const activeScale = scales.includes(scale) ? scale : scales[0];
   const output = `${Math.round(size.width * Number(activeScale))} × ${Math.round(size.height * Number(activeScale))}`;
-  const layout = layoutMockup(settings, assets, 1);
-  const pct = (v: number, of: number) => `${(v / of) * 100}%`;
-  const screenBox: Box = {
-    left: pct(layout.screen.x, layout.W),
-    top: pct(layout.screen.y, layout.H),
-    width: pct(layout.screen.width, layout.W),
-    height: pct(layout.screen.height, layout.H),
-    borderRadius: `${pct(layout.radius, layout.screen.width)} / ${pct(layout.radius, layout.screen.height)}`,
-  };
+  const { screen, radius, W, H } = layoutMockup(settings, assets, 1);
+  const screenBox: Box = { x: screen.x / W, y: screen.y / H, width: screen.width / W, height: screen.height / H };
 
   return (
     <ToolShell
@@ -237,7 +221,7 @@ export function IphoneTool() {
         <Stage dragging={dragging} checker={settings.background === "none"}>
           <canvas ref={canvas} role="img" aria-label="Mockup preview" />
           {!media && (
-            <DropTarget box={clip(screenBox)} onClick={choose} label="Drop, paste or click to add a screenshot or recording" hint="PNG, JPEG, MP4 or MOV" />
+            <DropTarget box={screenBox} radius={`${(radius / screen.width) * 100}% / ${(radius / screen.height) * 100}%`} onClick={choose} label="Drop, paste or click to add a screenshot or recording" hint="PNG, JPEG, MP4 or MOV" />
           )}
         </Stage>
       }

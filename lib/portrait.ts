@@ -50,9 +50,7 @@ export function hueColor(hue: number): Rgb {
   return mix(stops[i], stops[i + 1], position - i);
 }
 
-export function hueGradientCss() {
-  return `linear-gradient(to right, ${Array.from({ length: 17 }, (_, i) => rgba(hueColor(i / 16))).join(", ")})`;
-}
+export const HUE_GRADIENT_CSS = `linear-gradient(to right, ${HUE_STOPS.join(", ")})`;
 
 export function fillHue(ctx: CanvasRenderingContext2D, rect: Rect, color: Rgb) {
   const linear = ctx.createLinearGradient(rect.x, rect.y, rect.x + rect.width, rect.y + rect.height);
@@ -184,15 +182,18 @@ export function renderPortrait(
   return canvas;
 }
 
+export const SAMPLE_SIZE: Size = { width: 2880, height: 1800 };
+
 export function samplePage() {
-  const canvas = createCanvas(2880, 1800);
+  const { width, height } = SAMPLE_SIZE;
+  const canvas = createCanvas(width, height);
   const ctx = context(canvas);
   ctx.fillStyle = "#ffffff";
-  ctx.fillRect(0, 0, 2880, 1800);
+  ctx.fillRect(0, 0, width, height);
   ctx.fillStyle = "#f5f5f5";
-  ctx.fillRect(0, 0, 520, 1800);
+  ctx.fillRect(0, 0, 520, height);
   ctx.fillStyle = "#e5e5e5";
-  ctx.fillRect(519, 0, 2, 1800);
+  ctx.fillRect(519, 0, 2, height);
   ctx.fillStyle = "#d4d4d4";
   for (let i = 0; i < 6; i++) {
     roundRect(ctx, { x: 48, y: 140 + i * 84, width: 300 - (i % 3) * 60, height: 28 }, 14);

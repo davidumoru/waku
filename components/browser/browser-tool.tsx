@@ -7,7 +7,7 @@ import { ExportActions, MediaSection, mediaMeta, useMedia, useVideoExport } from
 import { DropTarget, Stage, ToolShell } from "@/components/shell";
 import { createCanvas, sizeOf, toBlob, type Size } from "@/lib/canvas";
 import { copyImage, download, onVideoFrame, pickFile, stamp } from "@/lib/files";
-import { CORNERS, LAYOUTS, portraitLayout, portraitSize, renderPortrait, samplePage, SHAPES, type Framing, type PortraitBackground, type PortraitCorner, type PortraitLayout } from "@/lib/portrait";
+import { CORNERS, LAYOUTS, portraitLayout, portraitSize, renderPortrait, SAMPLE_SIZE, samplePage, SHAPES, type Framing, type PortraitBackground, type PortraitCorner, type PortraitLayout } from "@/lib/portrait";
 import { useImageLibrary, usePersistentState } from "@/lib/store";
 import { exportVideo } from "@/lib/video";
 
@@ -27,7 +27,6 @@ const DEFAULTS: Settings = { background: "hue", hue: 0.85, imageId: null, shape:
 const VIDEO_WIDTHS = ["original", "2544", "1920"] as const;
 
 const PREVIEW_WIDTH = 1800;
-const SAMPLE_SIZE = { width: 2880, height: 1800 };
 
 export function BrowserTool() {
   const [settings, update] = usePersistentState("waku:browser", DEFAULTS);
@@ -108,22 +107,12 @@ export function BrowserTool() {
   const isVideoPage = page?.kind === "video";
   const video = isVideoPage && exportsVideo;
 
-  const shownSize = page?.size ?? SAMPLE_SIZE;
-  const shown = portraitLayout(shownSize, framing);
-  const left = Math.max(0, shown.page.x);
-  const top = Math.max(0, shown.page.y);
-  const visible = {
-    x: left,
-    y: top,
-    width: Math.min(shown.size.width, shown.page.x + shown.page.width) - left,
-    height: Math.min(shown.size.height, shown.page.y + shown.page.height) - top,
-  };
+  const shown = portraitLayout(page?.size ?? SAMPLE_SIZE, framing);
   const pageBox = {
-    left: `${(visible.x / shown.size.width) * 100}%`,
-    top: `${(visible.y / shown.size.height) * 100}%`,
-    width: `${(visible.width / shown.size.width) * 100}%`,
-    height: `${(visible.height / shown.size.height) * 100}%`,
-    borderRadius: shown.corner ? CORNER_RADII[shown.corner] : "0.6%",
+    x: shown.page.x / shown.size.width,
+    y: shown.page.y / shown.size.height,
+    width: shown.page.width / shown.size.width,
+    height: shown.page.height / shown.size.height,
   };
 
   return (
@@ -136,9 +125,10 @@ export function BrowserTool() {
       stage={
         <Stage dragging={dragging}>
           <canvas ref={canvas} aria-label="Portrait preview" role="img" />
-          {!page && pageBox && (
+          {!page && (
             <DropTarget
               box={pageBox}
+              radius="0.6%"
               tone="dark"
               onClick={choose}
               label="Drop, paste or click to add a screenshot or video"
@@ -259,13 +249,6 @@ const cornerOptions = CORNERS.map((corner) => ({
     </svg>
   ),
 }));
-
-const CORNER_RADII: Record<PortraitCorner, string> = {
-  "top-left": "8px 0 0 0",
-  "top-right": "0 8px 0 0",
-  "bottom-right": "0 0 8px 0",
-  "bottom-left": "0 0 0 8px",
-};
 
 function renderSizeLabel(page: Size, framing: Framing, width: string, even = false) {
   const size = portraitSize(page, framing);

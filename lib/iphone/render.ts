@@ -218,7 +218,7 @@ export function renderMockup(
     ctx.drawImage(layer, rect.x, rect.y);
   } else {
     ctx.save();
-    roundRect(ctx, framed ? { ...screen, x: screen.x - 1, y: screen.y - 1, width: screen.width + 2, height: screen.height + 2 } : screen, radius);
+    roundRect(ctx, screen, radius);
     ctx.clip();
     paint(ctx);
     ctx.restore();

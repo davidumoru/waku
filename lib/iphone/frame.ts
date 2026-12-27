@@ -1,4 +1,4 @@
-import { context, createCanvas, roundRect, sizeOf, type Drawable, type Rect, type Size } from "../canvas";
+import { context, createCanvas, sizeOf, type Drawable, type Rect, type Size } from "../canvas";
 import { loadImage } from "../files";
 import { bezelPath, type Device, type DeviceColor } from "./devices";
 
@@ -9,22 +9,15 @@ export type FrameAsset = {
   size: Size;
   screen: Rect;
   radius: number;
-  mask: ScreenMask | null;
+  mask: ScreenMask;
   silhouette: HTMLCanvasElement;
-  source: "bezel" | "custom";
 };
 
-function silhouetteOf(image: Drawable, size: Size, screen: Rect, radius: number, mask: ScreenMask | null) {
+function silhouetteOf(image: Drawable, size: Size, mask: ScreenMask) {
   const canvas = createCanvas(size.width, size.height);
   const ctx = context(canvas);
   ctx.drawImage(image, 0, 0);
-  if (mask) {
-    ctx.drawImage(mask.canvas, mask.rect.x, mask.rect.y);
-  } else {
-    roundRect(ctx, screen, radius);
-    ctx.fillStyle = "#000";
-    ctx.fill();
-  }
+  ctx.drawImage(mask.canvas, mask.rect.x, mask.rect.y);
   return canvas;
 }
 
@@ -98,10 +91,10 @@ function detectScreen(image: Drawable): { screen: Rect; radius: number; mask: Sc
   return { screen, radius, mask: maskOf(seen, width, screen) };
 }
 
-export function frameFromImage(image: Drawable, source: FrameAsset["source"] = "custom"): FrameAsset {
+export function frameFromImage(image: Drawable): FrameAsset {
   const size = sizeOf(image);
   const { screen, radius, mask } = detectScreen(image);
-  return { image, size, screen, radius, mask, silhouette: silhouetteOf(image, size, screen, radius, mask), source };
+  return { image, size, screen, radius, mask, silhouette: silhouetteOf(image, size, mask) };
 }
 
 const cache = new Map<string, Promise<FrameAsset>>();
@@ -111,7 +104,7 @@ export function loadFrame(device: Device, color: DeviceColor) {
   let frame = cache.get(key);
   if (!frame) {
     frame = loadImage(bezelPath(device, color))
-      .then((image) => frameFromImage(image, "bezel"))
+      .then(frameFromImage)
       .catch((error) => {
         cache.delete(key);
         throw error;

@@ -26,7 +26,7 @@ import { Switch, SwitchThumb } from "@ui-sdk/react/switch";
 import { useEffect, useEffectEvent, useRef, useState, type ReactNode } from "react";
 import { Kbd } from "@/components/shell";
 import { isTyping } from "@/lib/files";
-import { hueGradientCss } from "@/lib/portrait";
+import { HUE_GRADIENT_CSS } from "@/lib/portrait";
 import type { StoredImage } from "@/lib/store";
 
 export function Section({ title, children, action }: { title: string; children: ReactNode; action?: ReactNode }) {
@@ -89,7 +89,7 @@ export function HueSlider({ value, onChange }: { value: number; onChange: (value
   return (
     <Slider value={value} min={0} max={1} step={0.005} onValueChange={(next) => onChange(next as number)} className="min-w-0" data-hue>
       <SliderControl>
-        <SliderTrack style={{ background: hueGradientCss() }} className="h-2.5! rounded-full!">
+        <SliderTrack style={{ background: HUE_GRADIENT_CSS }} className="h-2.5! rounded-full!">
           <SliderThumb aria-label="Hue" />
         </SliderTrack>
       </SliderControl>
@@ -219,7 +219,7 @@ export function ImageLibrary({
   );
 }
 
-const SWAP = "absolute inset-0 flex items-center justify-center gap-1.5 transition-[opacity,scale,filter] duration-300 ease-[cubic-bezier(0.2,0,0,1)] motion-reduce:transition-none";
+const SWAP = "flex items-center justify-center gap-1.5 [grid-area:1/1] transition-[opacity,scale,filter] duration-300 ease-[cubic-bezier(0.2,0,0,1)] motion-reduce:transition-none";
 
 export function ActionButton({
   children,
@@ -273,17 +273,18 @@ export function ActionButton({
       {progress != null && (
         <span aria-hidden="true" className="absolute inset-y-0 left-0 bg-current/15 transition-[width] duration-200 ease-out motion-reduce:transition-none" style={{ width: `${progress * 100}%` }} />
       )}
-      <span aria-hidden={!idle} className={`${SWAP} ${idle ? "" : "scale-[0.25] opacity-0 blur-[4px]"}`}>
-        {children}
-        {shortcut && progress == null && <span aria-hidden="true" className="opacity-60"><Kbd>{shortcut.label}</Kbd></span>}
+      <span className="relative grid">
+        <span aria-hidden={!idle} className={`${SWAP} ${idle ? "" : "scale-[0.25] opacity-0 blur-[4px]"}`}>
+          {children}
+          {shortcut && progress == null && <span aria-hidden="true" className="opacity-60"><Kbd>{shortcut.label}</Kbd></span>}
+        </span>
+        <span aria-hidden={idle} className={`${SWAP} ${idle ? "scale-[0.25] opacity-0 blur-[4px]" : ""}`}>
+          <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" className="size-3.5">
+            <path d="m3.5 8.5 3 3 6-7" />
+          </svg>
+          {done}
+        </span>
       </span>
-      <span aria-hidden={idle} className={`${SWAP} ${idle ? "scale-[0.25] opacity-0 blur-[4px]" : ""}`}>
-        <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" className="size-3.5">
-          <path d="m3.5 8.5 3 3 6-7" />
-        </svg>
-        {done}
-      </span>
-      <span aria-hidden="true" className="invisible flex gap-1.5">{children}{shortcut && <Kbd>{shortcut.label}</Kbd>}</span>
       <span role="status" className="sr-only">{idle ? "" : done}</span>
     </Button>
   );
