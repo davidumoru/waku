@@ -4,6 +4,7 @@ const PAGE_WIDTH = 4320;
 const BAND = 17;
 const RADIUS = 16;
 const INSET = 384 / PAGE_WIDTH;
+const TIGHT_INSET = 144 / PAGE_WIDTH;
 
 const HUE_STOPS = ["#FAD4DD", "#F06BB4", "#F43F3F", "#F7931E", "#F5D90A", "#3DDC6B", "#22C3E6", "#4F6FE0"];
 
@@ -15,6 +16,15 @@ export const SHAPES: { value: CanvasShape; label: string; aspect: number }[] = [
   { value: "16:9", label: "16:9", aspect: 9 / 16 },
   { value: "4:3", label: "4:3", aspect: 3 / 4 },
 ];
+
+export type PortraitLayout = "center" | "tight";
+
+export const LAYOUTS: { value: PortraitLayout; label: string }[] = [
+  { value: "center", label: "Centered" },
+  { value: "tight", label: "Tight" },
+];
+
+export type Framing = { shape: CanvasShape; layout: PortraitLayout };
 
 export type PortraitBackground =
   | { kind: "hue"; hue: number }
@@ -66,14 +76,28 @@ function fillBackground(ctx: CanvasRenderingContext2D, rect: Rect, background: P
   fillHue(ctx, rect, hueColor(background.hue));
 }
 
-export function portraitSize(page: Size, shape: CanvasShape): Size {
-  const margin = INSET * page.width;
-  const size = { width: page.width + 2 * margin, height: page.height + 2 * margin };
-  const aspect = SHAPES.find((s) => s.value === shape)?.aspect ?? 0;
-  if (!aspect) return size;
-  return size.height / size.width > aspect
-    ? { width: size.height / aspect, height: size.height }
-    : { width: size.width, height: size.width * aspect };
+function aspectOf(shape: CanvasShape) {
+  return SHAPES.find((s) => s.value === shape)?.aspect ?? 0;
+}
+
+export function portraitLayout(page: Size, { shape, layout }: Framing): { size: Size; page: Rect } {
+  const aspect = aspectOf(shape);
+  const margin = (layout === "tight" ? TIGHT_INSET : INSET) * page.width;
+  let size = { width: page.width + 2 * margin, height: page.height + 2 * margin };
+  if (aspect) {
+    size =
+      size.height / size.width > aspect
+        ? { width: size.height / aspect, height: size.height }
+        : { width: size.width, height: size.width * aspect };
+  }
+  return {
+    size,
+    page: { x: (size.width - page.width) / 2, y: (size.height - page.height) / 2, width: page.width, height: page.height },
+  };
+}
+
+export function portraitSize(page: Size, framing: Framing): Size {
+  return portraitLayout(page, framing).size;
 }
 
 function drawGlass(ctx: CanvasRenderingContext2D, page: Rect, unit: number) {
@@ -94,22 +118,16 @@ export function renderPortrait(
   page: Drawable,
   pageSize: Size,
   background: PortraitBackground,
-  shape: CanvasShape,
+  framing: Framing,
   width?: number,
 ) {
-  const size = portraitSize(pageSize, shape);
+  const { size, page: pageRect } = portraitLayout(pageSize, framing);
   const scale = width ? width / size.width : 1;
   canvas.width = Math.round(size.width * scale);
   canvas.height = Math.round(size.height * scale);
   const ctx = context(canvas);
   ctx.setTransform(scale, 0, 0, scale, 0, 0);
-  const unit = pageSize.width / PAGE_WIDTH;
-  const pageRect = {
-    x: (size.width - pageSize.width) / 2,
-    y: (size.height - pageSize.height) / 2,
-    width: pageSize.width,
-    height: pageSize.height,
-  };
+  const unit = pageRect.width / PAGE_WIDTH;
   fillBackground(ctx, { x: 0, y: 0, width: size.width, height: size.height }, background);
   drawGlass(ctx, pageRect, unit);
   ctx.save();

@@ -6,7 +6,7 @@ import { ActionButton, Choice, HueSlider, IconButton, ImageLibrary, MediaRow, Se
 import { DropTarget, Stage, ToolShell } from "@/components/shell";
 import { createCanvas, sizeOf, toBlob, type Size } from "@/lib/canvas";
 import { copyImage, download, formatBytes, isImage, isVideo, loadImage, loadVideo, pickFile, stamp, thumbnail, useFileIntake } from "@/lib/files";
-import { portraitSize, renderPortrait, samplePage, SHAPES, type CanvasShape, type PortraitBackground } from "@/lib/portrait";
+import { LAYOUTS, portraitLayout, portraitSize, renderPortrait, samplePage, SHAPES, type Framing, type PortraitBackground, type PortraitLayout } from "@/lib/portrait";
 import { useImageLibrary, usePersistentState } from "@/lib/store";
 import { exportVideo, hasAudioTrack } from "@/lib/video";
 
@@ -14,7 +14,8 @@ type Settings = {
   background: "image" | "hue" | "black";
   hue: number;
   imageId: string | null;
-  shape: CanvasShape;
+  shape: Framing["shape"];
+  layout: PortraitLayout;
   format: "png" | "jpeg";
   width: "original" | "5088" | "2544";
   audio: boolean;
@@ -24,7 +25,7 @@ type Page =
   | { kind: "image"; element: HTMLImageElement; size: Size; name: string; bytes: number; file: Blob; thumb: string }
   | { kind: "video"; element: HTMLVideoElement; size: Size; name: string; bytes: number; file: Blob; thumb: string; duration: number; hasAudio: boolean };
 
-const DEFAULTS: Settings = { background: "hue", hue: 0.85, imageId: null, shape: "fit", format: "png", width: "original", audio: true };
+const DEFAULTS: Settings = { background: "hue", hue: 0.85, imageId: null, shape: "fit", layout: "center", format: "png", width: "original", audio: true };
 const VIDEO_WIDTHS = ["original", "2544", "1920"] as const;
 const MEDIA_TYPES = "image/*,video/mp4,video/quicktime,video/webm,.mov";
 
@@ -47,6 +48,7 @@ export function BrowserTool() {
   const canvas = useRef<HTMLCanvasElement>(null);
 
   const wallpaper = library.items.find((item) => item.id === settings.imageId) ?? null;
+  const framing = useMemo<Framing>(() => ({ shape: settings.shape, layout: settings.layout }), [settings.shape, settings.layout]);
 
   const background = useMemo<PortraitBackground>(() => {
     if (settings.background === "image" && wallpaper) {
@@ -61,7 +63,7 @@ export function BrowserTool() {
     if (!canvas.current || !source) return;
     const target = canvas.current;
     const size = page?.size ?? sizeOf(source);
-    const draw = () => renderPortrait(target, source, size, background, settings.shape, Math.min(PREVIEW_WIDTH, size.width * 1.2));
+    const draw = () => renderPortrait(target, source, size, background, framing, Math.min(PREVIEW_WIDTH, size.width * 1.2));
     draw();
     if (page?.kind !== "video") return;
     let frame = 0;
@@ -71,7 +73,7 @@ export function BrowserTool() {
     };
     frame = requestAnimationFrame(tick);
     return () => cancelAnimationFrame(frame);
-  }, [page, placeholder, background, settings.shape]);
+  }, [page, placeholder, background, framing]);
 
   useEffect(() => {
     const element = videoRef.current;
@@ -130,8 +132,8 @@ export function BrowserTool() {
     if (!page) throw new Error("Add a screenshot first.");
     const target = createCanvas(1, 1);
     const width = settings.width === "original" ? undefined : Number(settings.width);
-    return renderPortrait(target, page.element, page.size, background, settings.shape, width);
-  }, [page, background, settings.shape, settings.width]);
+    return renderPortrait(target, page.element, page.size, background, framing, width);
+  }, [page, background, framing, settings.width]);
 
   const save = useCallback(async () => {
     try {
@@ -165,7 +167,7 @@ export function BrowserTool() {
     abort.current = controller;
     setExporting(0);
     try {
-      const full = portraitSize(page.size, settings.shape);
+      const full = portraitSize(page.size, framing);
       const width = videoWidth === "original" ? full.width : Number(videoWidth);
       const target = createCanvas(1, 1);
       const blob = await exportVideo({
@@ -174,7 +176,7 @@ export function BrowserTool() {
         audio: settings.audio,
         signal: controller.signal,
         onProgress: setExporting,
-        draw: (frame) => renderPortrait(target, frame, { width: frame.width, height: frame.height }, background, settings.shape, width),
+        draw: (frame) => renderPortrait(target, frame, { width: frame.width, height: frame.height }, background, framing, width),
       });
       download(blob, `Portrait ${stamp()}.mp4`);
       return true;
@@ -185,7 +187,7 @@ export function BrowserTool() {
       abort.current = null;
       setExporting(null);
     }
-  }, [page, settings.shape, settings.audio, videoWidth, background]);
+  }, [page, framing, settings.audio, videoWidth, background]);
 
   const choose = async () => {
     const file = await pickFile(MEDIA_TYPES);
@@ -196,24 +198,27 @@ export function BrowserTool() {
   const video = isVideoPage && exportsVideo;
 
   const shownSize = page?.size ?? SAMPLE_SIZE;
-  const frameSize = portraitSize(shownSize, settings.shape);
-  const pageBox =
-    frameSize
-      ? {
-          left: `${((frameSize.width - shownSize.width) / 2 / frameSize.width) * 100}%`,
-          top: `${((frameSize.height - shownSize.height) / 2 / frameSize.height) * 100}%`,
-          width: `${(shownSize.width / frameSize.width) * 100}%`,
-          height: `${(shownSize.height / frameSize.height) * 100}%`,
-          borderRadius: "0.6%",
-        }
-      : null;
+  const shown = portraitLayout(shownSize, framing);
+  const visible = {
+    x: shown.page.x,
+    y: shown.page.y,
+    width: Math.min(shown.page.width, shown.size.width - shown.page.x),
+    height: Math.min(shown.page.height, shown.size.height - shown.page.y),
+  };
+  const pageBox = {
+    left: `${(visible.x / shown.size.width) * 100}%`,
+    top: `${(visible.y / shown.size.height) * 100}%`,
+    width: `${(visible.width / shown.size.width) * 100}%`,
+    height: `${(visible.height / shown.size.height) * 100}%`,
+    borderRadius: "0.6%",
+  };
 
   return (
     <ToolShell
       title="Browser frame"
       meta={[
         ...(page ? [{ icon: page.kind === "video" ? ("video" as const) : ("media" as const), name: page.kind === "video" ? "Video" : "Screenshot", label: `${page.size.width} × ${page.size.height}` }] : []),
-        { icon: "canvas", name: "Output", label: page ? renderSizeLabel(page.size, settings.shape, video ? videoWidth : settings.width, video) : SHAPES.find((s) => s.value === settings.shape)!.label },
+        { icon: "canvas", name: "Output", label: page ? renderSizeLabel(page.size, framing, video ? videoWidth : settings.width, video) : SHAPES.find((s) => s.value === settings.shape)!.label },
       ]}
       stage={
         <Stage dragging={dragging}>
@@ -294,8 +299,9 @@ export function BrowserTool() {
             )}
           </Section>
 
-          <Section title="Shape">
-            <Choice label="Shape" hideLabel value={settings.shape} onChange={(shape) => update({ shape })} options={SHAPES} />
+          <Section title="Layout">
+            <Choice label="Layout" hideLabel value={settings.layout} onChange={(layout) => update({ layout })} options={LAYOUTS} />
+            <Choice label="Shape" value={settings.shape} onChange={(shape) => update({ shape })} options={SHAPES} />
           </Section>
 
           <Section title="Export">
@@ -338,8 +344,8 @@ export function BrowserTool() {
   );
 }
 
-function renderSizeLabel(page: Size, shape: CanvasShape, width: string, even = false) {
-  const size = portraitSize(page, shape);
+function renderSizeLabel(page: Size, framing: Framing, width: string, even = false) {
+  const size = portraitSize(page, framing);
   const scale = width === "original" ? 1 : Number(width) / size.width;
   if (even) return `${Math.round((size.width * scale) / 2) * 2} × ${Math.round((size.height * scale) / 2) * 2}`;
   return `${Math.round(size.width * scale)} × ${Math.round(size.height * scale)}`;
