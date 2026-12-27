@@ -14,7 +14,7 @@ export function PortraitPreview() {
   useEffect(() => {
     if (!canvas.current) return;
     const page = samplePage();
-    renderPortrait(canvas.current, page, sizeOf(page), { kind: "hue", hue: 0.85 }, { shape: "16:9", layout: "center" }, 960);
+    renderPortrait(canvas.current, page, sizeOf(page), { kind: "hue", hue: 0.85 }, { shape: "16:9", layout: "center", corner: "top-left" }, 960);
   }, []);
   return <canvas ref={canvas} aria-hidden="true" className={CLASS} />;
 }

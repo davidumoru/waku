@@ -6,7 +6,7 @@ import { ActionButton, Choice, HueSlider, IconButton, ImageLibrary, MediaRow, Se
 import { DropTarget, Stage, ToolShell } from "@/components/shell";
 import { createCanvas, sizeOf, toBlob, type Size } from "@/lib/canvas";
 import { copyImage, download, formatBytes, isImage, isVideo, loadImage, loadVideo, pickFile, stamp, thumbnail, useFileIntake } from "@/lib/files";
-import { LAYOUTS, portraitLayout, portraitSize, renderPortrait, samplePage, SHAPES, type Framing, type PortraitBackground, type PortraitLayout } from "@/lib/portrait";
+import { CORNERS, LAYOUTS, portraitLayout, portraitSize, renderPortrait, samplePage, SHAPES, type Framing, type PortraitBackground, type PortraitCorner, type PortraitLayout } from "@/lib/portrait";
 import { useImageLibrary, usePersistentState } from "@/lib/store";
 import { exportVideo, hasAudioTrack } from "@/lib/video";
 
@@ -16,6 +16,7 @@ type Settings = {
   imageId: string | null;
   shape: Framing["shape"];
   layout: PortraitLayout;
+  corner: PortraitCorner;
   format: "png" | "jpeg";
   width: "original" | "5088" | "2544";
   audio: boolean;
@@ -25,7 +26,7 @@ type Page =
   | { kind: "image"; element: HTMLImageElement; size: Size; name: string; bytes: number; file: Blob; thumb: string }
   | { kind: "video"; element: HTMLVideoElement; size: Size; name: string; bytes: number; file: Blob; thumb: string; duration: number; hasAudio: boolean };
 
-const DEFAULTS: Settings = { background: "hue", hue: 0.85, imageId: null, shape: "fit", layout: "center", format: "png", width: "original", audio: true };
+const DEFAULTS: Settings = { background: "hue", hue: 0.85, imageId: null, shape: "fit", layout: "center", corner: "top-left", format: "png", width: "original", audio: true };
 const VIDEO_WIDTHS = ["original", "2544", "1920"] as const;
 const MEDIA_TYPES = "image/*,video/mp4,video/quicktime,video/webm,.mov";
 
@@ -48,7 +49,10 @@ export function BrowserTool() {
   const canvas = useRef<HTMLCanvasElement>(null);
 
   const wallpaper = library.items.find((item) => item.id === settings.imageId) ?? null;
-  const framing = useMemo<Framing>(() => ({ shape: settings.shape, layout: settings.layout }), [settings.shape, settings.layout]);
+  const framing = useMemo<Framing>(
+    () => ({ shape: settings.shape, layout: settings.layout, corner: settings.corner }),
+    [settings.shape, settings.layout, settings.corner],
+  );
 
   const background = useMemo<PortraitBackground>(() => {
     if (settings.background === "image" && wallpaper) {
@@ -199,18 +203,20 @@ export function BrowserTool() {
 
   const shownSize = page?.size ?? SAMPLE_SIZE;
   const shown = portraitLayout(shownSize, framing);
+  const left = Math.max(0, shown.page.x);
+  const top = Math.max(0, shown.page.y);
   const visible = {
-    x: shown.page.x,
-    y: shown.page.y,
-    width: Math.min(shown.page.width, shown.size.width - shown.page.x),
-    height: Math.min(shown.page.height, shown.size.height - shown.page.y),
+    x: left,
+    y: top,
+    width: Math.min(shown.size.width, shown.page.x + shown.page.width) - left,
+    height: Math.min(shown.size.height, shown.page.y + shown.page.height) - top,
   };
   const pageBox = {
     left: `${(visible.x / shown.size.width) * 100}%`,
     top: `${(visible.y / shown.size.height) * 100}%`,
     width: `${(visible.width / shown.size.width) * 100}%`,
     height: `${(visible.height / shown.size.height) * 100}%`,
-    borderRadius: "0.6%",
+    borderRadius: shown.corner ? CORNER_RADII[shown.corner] : "0.6%",
   };
 
   return (
@@ -301,6 +307,9 @@ export function BrowserTool() {
 
           <Section title="Layout">
             <Choice label="Layout" hideLabel value={settings.layout} onChange={(layout) => update({ layout })} options={LAYOUTS} />
+            {settings.layout === "corner" && (
+              <Choice label="Corner" value={settings.corner} onChange={(corner) => update({ corner })} options={cornerOptions} />
+            )}
             <Choice label="Shape" value={settings.shape} onChange={(shape) => update({ shape })} options={SHAPES} />
           </Section>
 
@@ -343,6 +352,30 @@ export function BrowserTool() {
     />
   );
 }
+
+const CORNER_PATHS: Record<PortraitCorner, string> = {
+  "top-left": "M5.5 12.5V7.5a1 1 0 0 1 1-1h7",
+  "top-right": "M10.5 12.5V7.5a1 1 0 0 0-1-1h-7",
+  "bottom-left": "M5.5 3.5v5a1 1 0 0 0 1 1h7",
+  "bottom-right": "M10.5 3.5v5a1 1 0 0 1-1 1h-7",
+};
+
+const cornerOptions = CORNERS.map((corner) => ({
+  ...corner,
+  icon: (
+    <svg viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" aria-hidden="true" className="size-4">
+      <rect x="1.75" y="2.75" width="12.5" height="10.5" rx="2" strokeOpacity="0.45" />
+      <path d={CORNER_PATHS[corner.value]} />
+    </svg>
+  ),
+}));
+
+const CORNER_RADII: Record<PortraitCorner, string> = {
+  "top-left": "8px 0 0 0",
+  "top-right": "0 8px 0 0",
+  "bottom-right": "0 0 8px 0",
+  "bottom-left": "0 0 0 8px",
+};
 
 function renderSizeLabel(page: Size, framing: Framing, width: string, even = false) {
   const size = portraitSize(page, framing);

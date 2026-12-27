@@ -49,7 +49,7 @@ export function Choice<T extends string>({
 }: {
   label: string;
   value: T;
-  options: readonly { value: T; label: string; disabled?: boolean }[];
+  options: readonly { value: T; label: string; icon?: ReactNode; disabled?: boolean }[];
   onChange: (value: T) => void;
   hideLabel?: boolean;
 }) {
@@ -62,8 +62,15 @@ export function Choice<T extends string>({
     >
       <SegmentedControlIndicator />
       {options.map((option) => (
-        <SegmentedControlItem key={option.value} value={option.value} disabled={option.disabled} className="min-w-0 px-2">
-          {option.label}
+        <SegmentedControlItem
+          key={option.value}
+          value={option.value}
+          disabled={option.disabled}
+          aria-label={option.icon ? option.label : undefined}
+          title={option.icon ? option.label : undefined}
+          className="min-w-0 px-2"
+        >
+          {option.icon ?? option.label}
         </SegmentedControlItem>
       ))}
     </SegmentedControl>
