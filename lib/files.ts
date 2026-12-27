@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useState } from "react";
 import { createCanvas, type Size } from "./canvas";
 
 export function thumbnail(source: HTMLImageElement | HTMLVideoElement, size: Size) {
@@ -45,6 +45,20 @@ export function loadVideo(file: Blob) {
   });
 }
 
+export function onVideoFrame(video: HTMLVideoElement, draw: (now: number) => void) {
+  let frame = 0;
+  let shown = video.currentTime;
+  const tick = (now: number) => {
+    if (video.currentTime !== shown) {
+      shown = video.currentTime;
+      draw(now);
+    }
+    frame = requestAnimationFrame(tick);
+  };
+  frame = requestAnimationFrame(tick);
+  return () => cancelAnimationFrame(frame);
+}
+
 export function isImage(file: File) {
   return file.type.startsWith("image/");
 }
@@ -77,27 +91,23 @@ export function stamp() {
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())} at ${pad(d.getHours())}.${pad(d.getMinutes())}.${pad(d.getSeconds())}`;
 }
 
-function isTyping(target: EventTarget | null) {
+export function isTyping(target: EventTarget | null) {
   return target instanceof HTMLElement && (target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName));
 }
 
 export function useFileIntake(onFile: (file: File) => void, accepts: (file: File) => boolean) {
   const [dragging, setDragging] = useState(false);
-  const latest = useRef({ onFile, accepts });
-  useEffect(() => {
-    latest.current = { onFile, accepts };
+  const take = useEffectEvent((files: FileList | null | undefined) => {
+    const file = [...(files ?? [])].find(accepts);
+    if (file) onFile(file);
   });
 
   useEffect(() => {
     let depth = 0;
     const hasFiles = (event: DragEvent) => event.dataTransfer?.types.includes("Files");
-    const pick = (files: FileList | null | undefined) => {
-      const file = [...(files ?? [])].find((f) => latest.current.accepts(f));
-      if (file) latest.current.onFile(file);
-    };
     const onPaste = (event: ClipboardEvent) => {
       if (isTyping(event.target)) return;
-      pick(event.clipboardData?.files);
+      take(event.clipboardData?.files);
     };
     const onEnter = (event: DragEvent) => {
       if (!hasFiles(event)) return;
@@ -117,7 +127,7 @@ export function useFileIntake(onFile: (file: File) => void, accepts: (file: File
       event.preventDefault();
       depth = 0;
       setDragging(false);
-      pick(event.dataTransfer?.files);
+      take(event.dataTransfer?.files);
     };
     window.addEventListener("paste", onPaste);
     window.addEventListener("dragenter", onEnter);

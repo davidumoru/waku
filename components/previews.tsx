@@ -29,7 +29,7 @@ export function MockupPreview() {
       renderMockup(
         canvas.current,
         { ...DEFAULT_SETTINGS, aspect: "16:9", zoom: 1, background: "gradient", hue: 0.08, statusBar: "light" },
-        { frame, media: null, mediaSize: null, backgroundImage: null, logo: null, tone: "light", font: "system-ui" },
+        { frame, media: null, mediaSize: null, backgroundImage: null, logo: null, tone: "light" },
         { scale: 0.5, placeholder: true },
       );
     }, () => {});

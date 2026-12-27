@@ -4,11 +4,12 @@ import { Input } from "@ui-sdk/react/input";
 import { Radio, RadioGroup } from "@ui-sdk/react/radio";
 import { Select, SelectContent, SelectItem, SelectSeparator, SelectTrigger, SelectValue } from "@ui-sdk/react/select";
 import { toast } from "@ui-sdk/react/toast";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ActionButton, Choice, ColorField, HueSlider, IconButton, ImageLibrary, MediaRow, Section, SwitchRow } from "@/components/controls";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { Choice, ColorField, HueSlider, ImageLibrary, Section, SwitchRow } from "@/components/controls";
+import { ExportActions, MediaSection, mediaMeta, useMedia, useVideoExport } from "@/components/media";
 import { DropTarget, Stage, ToolShell, type Box } from "@/components/shell";
-import { createCanvas, paletteFrom, sizeOf, toBlob, type Size } from "@/lib/canvas";
-import { copyImage, download, formatBytes, isImage, isVideo, loadImage, loadVideo, pickFile, stamp, thumbnail, useFileIntake } from "@/lib/files";
+import { createCanvas, paletteFrom, sizeOf, toBlob } from "@/lib/canvas";
+import { copyImage, download, isTyping, loadImage, onVideoFrame, pickFile, stamp } from "@/lib/files";
 import { DEVICES, findColor, findDevice } from "@/lib/iphone/devices";
 import { frameFromImage, loadFrame, type FrameAsset } from "@/lib/iphone/frame";
 import {
@@ -16,22 +17,18 @@ import {
   DEFAULT_SETTINGS,
   ZOOMS,
   canvasSize,
+  layoutMockup,
   renderMockup,
   type Assets,
 } from "@/lib/iphone/render";
 import { autoTone } from "@/lib/iphone/status-bar";
-import { exportVideo, hasAudioTrack } from "@/lib/video";
+import { exportVideo } from "@/lib/video";
 import { useImageLibrary, usePersistentState } from "@/lib/store";
-
-type Media =
-  | { kind: "image"; file: File; element: HTMLImageElement; size: Size; thumb: string }
-  | { kind: "video"; file: File; element: HTMLVideoElement; size: Size; thumb: string; duration: number; hasAudio: boolean };
 
 const BASE_SWATCHES = ["#ffffff", "#000000", "#f5f5f4", "#e7e5e4", "#dbeafe", "#fde68a", "#fecdd3"];
 const SWATCH =
   "size-[22px] rounded-full shadow-[inset_0_0_0_1px_rgb(0_0_0/0.14),inset_0_1px_0_rgb(255_255_255/0.3)] ring-offset-2 ring-offset-(--ui-muted) outline-offset-4 transition-[box-shadow,scale] duration-150 ease-out hover:ring-[1.5px] hover:ring-(--ui-input) data-checked:ring-[1.5px] data-checked:ring-(--ui-foreground) motion-reduce:transition-none";
-const COPY_KEY = { key: "c", label: "⌘C" };
-const SAVE_KEY = { key: "s", label: "⌘S" };
+const CUSTOM = "custom:";
 
 function clip(box: Box): Box {
   const n = (v: string) => parseFloat(v);
@@ -41,37 +38,32 @@ function clip(box: Box): Box {
   const bottom = Math.min(100, n(box.top) + n(box.height));
   return { left: `${left}%`, top: `${top}%`, width: `${right - left}%`, height: `${bottom - top}%`, borderRadius: box.borderRadius };
 }
-const CUSTOM = "custom:";
 
 export function IphoneTool() {
   const [settings, update] = usePersistentState("waku:iphone", DEFAULT_SETTINGS);
   const backgrounds = useImageLibrary("backgrounds");
   const frames = useImageLibrary("frames");
-  const [media, setMedia] = useState<Media | null>(null);
   const [frame, setFrame] = useState<FrameAsset | null>(null);
   const [logo, setLogo] = useState<HTMLImageElement | null>(null);
   const [palette, setPalette] = useState<string[]>([]);
-  const [font, setFont] = useState("system-ui, sans-serif");
-  const [playing, setPlaying] = useState(true);
   const [exportKind, setExportKind] = useState<"image" | "video">("image");
   const [scale, setScale] = useState("2");
-  const [exporting, setExporting] = useState<number | null>(null);
+  const { media, playing, setPlaying, choose, remove, dragging } = useMedia({
+    audio: settings.audio,
+    onLoad: (media) => {
+      setPalette(paletteFrom(media.element, 5));
+      setExportKind(media.kind);
+      setScale(media.kind === "video" ? "1" : "2");
+    },
+  });
+  const exporter = useVideoExport();
   const canvas = useRef<HTMLCanvasElement>(null);
-  const tone = useRef<"light" | "dark">("light");
-  const video = useRef<HTMLVideoElement | null>(null);
-  const [screenBox, setScreenBox] = useState<Box | null>(null);
-  const abort = useRef<AbortController | null>(null);
 
   const customFrameId = settings.deviceId.startsWith(CUSTOM) ? settings.deviceId.slice(CUSTOM.length) : null;
   const customFrame = frames.items.find((item) => item.id === customFrameId) ?? null;
   const device = findDevice(settings.deviceId);
   const color = findColor(device, settings.colorId);
   const background = backgrounds.items.find((item) => item.id === settings.imageId) ?? null;
-
-  useEffect(() => {
-    // eslint-disable-next-line react-hooks/set-state-in-effect -- the body's font is only known after hydration
-    setFont(getComputedStyle(document.body).fontFamily || "system-ui, sans-serif");
-  }, []);
 
   useEffect(() => {
     let cancelled = false;
@@ -103,116 +95,41 @@ export function IphoneTool() {
       backgroundImage: settings.background === "image" && background ? { image: background.image, size: sizeOf(background.image) } : null,
       logo,
       tone: "light",
-      font,
     }),
-    [settings.mode, settings.background, frame, media, background, logo, font],
+    [settings.mode, settings.background, frame, media, background, logo],
   );
 
-  const latest = useRef({ settings, assets });
   useEffect(() => {
-    latest.current = { settings, assets };
-  });
-
-  const draw = useCallback(() => {
-    if (!canvas.current) return;
-    const { settings, assets } = latest.current;
-    const layout = renderMockup(canvas.current, settings, { ...assets, tone: tone.current }, { scale: 1, placeholder: true });
-    const pct = (v: number, of: number) => `${(v / of) * 100}%`;
-    const next = {
-      left: pct(layout.screen.x, layout.W),
-      top: pct(layout.screen.y, layout.H),
-      width: pct(layout.screen.width, layout.W),
-      height: pct(layout.screen.height, layout.H),
-      borderRadius: `${pct(layout.radius, layout.screen.width)} / ${pct(layout.radius, layout.screen.height)}`,
-    };
-    setScreenBox((box) => (box && Object.keys(next).every((key) => box[key as keyof Box] === next[key as keyof Box]) ? box : next));
-  }, []);
-
-  useEffect(() => {
-    if (media && settings.statusBar === "auto") tone.current = autoTone(media.element, media.size);
-    if (media?.kind !== "video") {
-      draw();
-      return;
-    }
-    let frameId = 0;
-    let lastTone = 0;
-    const tick = (now: number) => {
-      if (settings.statusBar === "auto" && now - lastTone > 500) {
-        tone.current = autoTone(media.element, media.size);
-        lastTone = now;
+    const target = canvas.current;
+    if (!target) return;
+    const auto = settings.statusBar === "auto" && media;
+    let tone = auto ? autoTone(media.element, media.size) : assets.tone;
+    const draw = () => renderMockup(target, settings, { ...assets, tone }, { scale: 1, placeholder: true });
+    draw();
+    if (media?.kind !== "video") return;
+    let toned = performance.now();
+    return onVideoFrame(media.element, (now) => {
+      if (auto && now - toned > 500) {
+        tone = autoTone(media.element, media.size);
+        toned = now;
       }
       draw();
-      frameId = requestAnimationFrame(tick);
-    };
-    frameId = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(frameId);
-  }, [draw, media, settings, assets]);
-
-  useEffect(() => {
-    const element = video.current;
-    if (!element || media?.kind !== "video") return;
-    element.muted = !settings.audio;
-    if (!playing) return element.pause();
-    element.play().catch(() => {
-      element.muted = true;
-      element.play().catch(() => {});
     });
-  }, [media, playing, settings.audio]);
+  }, [media, settings, assets]);
 
-  useEffect(() => {
-    const element = media?.kind === "video" ? video.current : null;
-    return () => {
-      if (media) URL.revokeObjectURL(media.element.src);
-      element?.pause();
-    };
-  }, [media]);
-
-  const takeMedia = useCallback(async (file: File) => {
-    try {
-      if (isVideo(file)) {
-        const [element, hasAudio] = await Promise.all([loadVideo(file), hasAudioTrack(file)]);
-        const size = sizeOf(element);
-        video.current = element;
-        setMedia({ kind: "video", file, element, size, thumb: thumbnail(element, size), duration: element.duration, hasAudio });
-        setPalette(paletteFrom(element, 5));
-        setPlaying(true);
-        setExportKind("video");
-        setScale("1");
-      } else {
-        const element = await loadImage(file);
-        const size = sizeOf(element);
-        video.current = null;
-        setMedia({ kind: "image", file, element, size, thumb: element.src });
-        setPalette(paletteFrom(element, 5));
-        setExportKind("image");
-        setScale("2");
-      }
-    } catch (error) {
-      toast.error((error as Error).message);
-    }
-  }, []);
-
-  const dragging = useFileIntake(takeMedia, (file) => isImage(file) || isVideo(file));
-
-  const chooseMedia = useCallback(async () => {
-    const file = await pickFile("image/*,video/mp4,video/quicktime,video/webm,.mov");
-    if (file) takeMedia(file);
-  }, [takeMedia]);
-
-  const addFrame = useCallback(async () => {
+  const addFrame = async () => {
     const file = await pickFile("image/png,image/webp");
     if (!file) return;
     try {
-      const image = await loadImage(file);
-      frameFromImage(image);
+      frameFromImage(await loadImage(file));
       const id = await frames.add(file);
       update({ mode: "frame", deviceId: CUSTOM + id });
     } catch (error) {
       toast.error((error as Error).message);
     }
-  }, [frames, update]);
+  };
 
-  const addBackground = useCallback(async () => {
+  const addBackground = async () => {
     const file = await pickFile("image/*");
     if (!file) return;
     try {
@@ -221,9 +138,9 @@ export function IphoneTool() {
     } catch {
       toast.error("Couldn't read that image.");
     }
-  }, [backgrounds, update]);
+  };
 
-  const chooseLogo = useCallback(async () => {
+  const chooseLogo = async () => {
     const file = await pickFile("image/*");
     if (!file) return;
     try {
@@ -231,77 +148,41 @@ export function IphoneTool() {
     } catch {
       toast.error("Couldn't read that image.");
     }
-  }, []);
+  };
 
-  const renderStill = useCallback(() => {
+  const renderStill = () => {
     const target = createCanvas(1, 1);
     const tone = media && settings.statusBar === "auto" ? autoTone(media.element, media.size) : "light";
     renderMockup(target, settings, { ...assets, tone }, { scale: Number(scale) });
     return target;
-  }, [assets, media, scale, settings]);
+  };
 
-  const saveImage = useCallback(async () => {
-    try {
-      download(await toBlob(renderStill()), `Mockup ${stamp()}.png`);
-      return true;
-    } catch (error) {
-      toast.error((error as Error).message);
-      return false;
-    }
-  }, [renderStill]);
-
-  const copy = useCallback(async () => {
-    try {
-      await copyImage(toBlob(renderStill()));
-      return true;
-    } catch (error) {
-      toast.error((error as Error).message);
-      return false;
-    }
-  }, [renderStill]);
-
-  const saveVideo = useCallback(async () => {
-    if (abort.current) {
-      abort.current.abort();
-      return false;
-    }
-    if (media?.kind !== "video") return false;
-    const controller = new AbortController();
-    abort.current = controller;
-    setExporting(0);
-    try {
-      const factor = Number(scale);
-      const base = canvasSize(settings.aspect);
-      const target = createCanvas(1, 1);
-      let frameTone = tone.current;
-      const blob = await exportVideo({
+  const exportMp4 = () => {
+    if (media?.kind !== "video") return Promise.resolve(false);
+    const factor = Number(scale);
+    const base = canvasSize(settings.aspect);
+    const target = createCanvas(1, 1);
+    let tone = assets.tone;
+    return exporter.run(`Mockup ${stamp()}.mp4`, (signal, onProgress) =>
+      exportVideo({
         file: media.file,
         size: { width: base.width * factor, height: base.height * factor },
         audio: settings.audio,
-        signal: controller.signal,
-        onProgress: setExporting,
+        signal,
+        onProgress,
         draw: (frame, index) => {
           const mediaSize = { width: frame.width, height: frame.height };
-          if (settings.statusBar === "auto" && index % 30 === 0) frameTone = autoTone(frame, mediaSize);
-          renderMockup(target, settings, { ...assets, media: frame, mediaSize, tone: frameTone }, { scale: factor });
+          if (settings.statusBar === "auto" && index % 30 === 0) tone = autoTone(frame, mediaSize);
+          renderMockup(target, settings, { ...assets, media: frame, mediaSize, tone }, { scale: factor });
           return target;
         },
-      });
-      download(blob, `Mockup ${stamp()}.mp4`);
-      return true;
-    } catch (error) {
-      if ((error as Error).name !== "AbortError" && !controller.signal.aborted) toast.error("Export failed", { description: (error as Error).message });
-      return false;
-    } finally {
-      abort.current = null;
-      setExporting(null);
-    }
-  }, [assets, media, scale, settings]);
+      }),
+    );
+  };
 
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
-      const target = event.target as HTMLElement;
-      if (/^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName) || target.isContentEditable || target.closest("[role=slider],[role=radiogroup],[role=listbox]")) return;
+      if (isTyping(event.target) || (event.target as HTMLElement).closest("[role=slider],[role=radiogroup],[role=listbox]")) return;
       if (event.metaKey || event.ctrlKey || event.altKey) return;
       const index = ZOOMS.indexOf(settings.zoom);
       if (event.key === "+" || event.key === "=") update({ zoom: ZOOMS[Math.min(ZOOMS.length - 1, (index < 0 ? 2 : index) + 1)] });
@@ -327,61 +208,53 @@ export function IphoneTool() {
   const scales = exportsVideo ? ["1", "1.5", "2"] : ["1", "2", "3"];
   const activeScale = scales.includes(scale) ? scale : scales[0];
   const output = `${Math.round(size.width * Number(activeScale))} × ${Math.round(size.height * Number(activeScale))}`;
+  const layout = layoutMockup(settings, assets, 1);
+  const pct = (v: number, of: number) => `${(v / of) * 100}%`;
+  const screenBox: Box = {
+    left: pct(layout.screen.x, layout.W),
+    top: pct(layout.screen.y, layout.H),
+    width: pct(layout.screen.width, layout.W),
+    height: pct(layout.screen.height, layout.H),
+    borderRadius: `${pct(layout.radius, layout.screen.width)} / ${pct(layout.radius, layout.screen.height)}`,
+  };
 
   return (
     <ToolShell
       title="iPhone mockup"
       meta={[
-        ...(media ? [{ icon: media.kind === "video" ? ("video" as const) : ("media" as const), name: "Media", label: `${media.size.width} × ${media.size.height}` }] : []),
+        ...mediaMeta(media),
         { icon: "canvas", name: "Output", label: output },
       ]}
       stage={
         <Stage dragging={dragging} checker={settings.background === "none"}>
           <canvas ref={canvas} role="img" aria-label="Mockup preview" />
-          {!media && screenBox && (
-            <DropTarget box={clip(screenBox)} onClick={chooseMedia} label="Drop, paste or click to add a screenshot or recording" hint="PNG, JPEG, MP4 or MOV" />
+          {!media && (
+            <DropTarget box={clip(screenBox)} onClick={choose} label="Drop, paste or click to add a screenshot or recording" hint="PNG, JPEG, MP4 or MOV" />
           )}
         </Stage>
       }
       actions={
-        <div className="flex gap-2">
-          {exportsVideo ? (
-            <ActionButton done="Exported" shortcut={SAVE_KEY} solid progress={exporting} onAction={saveVideo}>
-              {exporting !== null ? `Cancel · ${Math.round(exporting * 100)}%` : "Export video"}
-            </ActionButton>
-          ) : (
-            <>
-              <ActionButton done="Copied" shortcut={COPY_KEY} disabled={!media} onAction={copy}>
-                Copy
-              </ActionButton>
-              <ActionButton done="Saved" shortcut={SAVE_KEY} solid disabled={!media} onAction={saveImage}>
-                Save
-              </ActionButton>
-            </>
-          )}
-        </div>
+        <ExportActions
+          video={exportsVideo}
+          progress={exporter.progress}
+          disabled={!media}
+          onExportVideo={exportMp4}
+          onCopy={() => copyImage(toBlob(renderStill()))}
+          onSave={async () => download(await toBlob(renderStill()), `Mockup ${stamp()}.png`)}
+        />
       }
       sidebar={
         <>
           {media && (
-            <Section title="Media">
-              <MediaRow
-                thumb={media.thumb}
-                title={media.file.name || "Pasted image"}
-                detail={media.kind === "video" ? `${formatBytes(media.file.size)} · ${media.duration.toFixed(1)} s` : formatBytes(media.file.size)}
-                onReplace={chooseMedia}
-                onRemove={() => setMedia(null)}
-              >
-                {media.kind === "video" && (
-                  <IconButton label={playing ? "Pause" : "Play"} onClick={() => setPlaying((p) => !p)}>
-                    {playing ? <path d="M5.5 3.5v9M10.5 3.5v9" /> : <path d="M5 3.5v9l7.5-4.5z" />}
-                  </IconButton>
-                )}
-              </MediaRow>
-              {media.kind === "video" && media.hasAudio && (
-                <SwitchRow label="Include audio" checked={settings.audio} onChange={(audio) => update({ audio })} />
-              )}
-            </Section>
+            <MediaSection
+              media={media}
+              playing={playing}
+              onPlayingChange={setPlaying}
+              onReplace={choose}
+              onRemove={remove}
+              audio={settings.audio}
+              onAudioChange={(audio) => update({ audio })}
+            />
           )}
 
           <Section

@@ -23,8 +23,9 @@ import {
 } from "@ui-sdk/react/segmented-control";
 import { Slider, SliderControl, SliderThumb, SliderTrack } from "@ui-sdk/react/slider";
 import { Switch, SwitchThumb } from "@ui-sdk/react/switch";
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useEffect, useEffectEvent, useRef, useState, type ReactNode } from "react";
 import { Kbd } from "@/components/shell";
+import { isTyping } from "@/lib/files";
 import { hueGradientCss } from "@/lib/portrait";
 import type { StoredImage } from "@/lib/store";
 
@@ -247,19 +248,15 @@ export function ActionButton({
     clearTimeout(timer.current);
     timer.current = setTimeout(() => setState("idle"), 1600);
   };
-  const latest = useRef(run);
-  useEffect(() => {
-    latest.current = run;
-  });
+  const runShortcut = useEffectEvent(run);
   useEffect(() => {
     if (!shortcut || disabled) return;
     const onKey = (event: KeyboardEvent) => {
       if (!(event.metaKey || event.ctrlKey) || event.shiftKey || event.altKey || event.key.toLowerCase() !== shortcut.key) return;
-      const target = event.target as HTMLElement;
-      if (/^(INPUT|TEXTAREA)$/.test(target.tagName) || target.isContentEditable) return;
+      if (isTyping(event.target)) return;
       if (shortcut.key === "c" && window.getSelection()?.toString()) return;
       event.preventDefault();
-      latest.current();
+      runShortcut();
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);

@@ -1,14 +1,15 @@
 "use client";
 
 import { toast } from "@ui-sdk/react/toast";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { ActionButton, Choice, HueSlider, IconButton, ImageLibrary, MediaRow, Section, SwitchRow } from "@/components/controls";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { Choice, HueSlider, ImageLibrary, Section } from "@/components/controls";
+import { ExportActions, MediaSection, mediaMeta, useMedia, useVideoExport } from "@/components/media";
 import { DropTarget, Stage, ToolShell } from "@/components/shell";
 import { createCanvas, sizeOf, toBlob, type Size } from "@/lib/canvas";
-import { copyImage, download, formatBytes, isImage, isVideo, loadImage, loadVideo, pickFile, stamp, thumbnail, useFileIntake } from "@/lib/files";
+import { copyImage, download, onVideoFrame, pickFile, stamp } from "@/lib/files";
 import { CORNERS, LAYOUTS, portraitLayout, portraitSize, renderPortrait, samplePage, SHAPES, type Framing, type PortraitBackground, type PortraitCorner, type PortraitLayout } from "@/lib/portrait";
 import { useImageLibrary, usePersistentState } from "@/lib/store";
-import { exportVideo, hasAudioTrack } from "@/lib/video";
+import { exportVideo } from "@/lib/video";
 
 type Settings = {
   background: "image" | "hue" | "black";
@@ -22,29 +23,22 @@ type Settings = {
   audio: boolean;
 };
 
-type Page =
-  | { kind: "image"; element: HTMLImageElement; size: Size; name: string; bytes: number; file: Blob; thumb: string }
-  | { kind: "video"; element: HTMLVideoElement; size: Size; name: string; bytes: number; file: Blob; thumb: string; duration: number; hasAudio: boolean };
-
 const DEFAULTS: Settings = { background: "hue", hue: 0.85, imageId: null, shape: "fit", layout: "center", corner: "top-left", format: "png", width: "original", audio: true };
 const VIDEO_WIDTHS = ["original", "2544", "1920"] as const;
-const MEDIA_TYPES = "image/*,video/mp4,video/quicktime,video/webm,.mov";
 
 const PREVIEW_WIDTH = 1800;
 const SAMPLE_SIZE = { width: 2880, height: 1800 };
-const COPY_KEY = { key: "c", label: "⌘C" };
-const SAVE_KEY = { key: "s", label: "⌘S" };
 
 export function BrowserTool() {
   const [settings, update] = usePersistentState("waku:browser", DEFAULTS);
   const library = useImageLibrary("backgrounds");
-  const [page, setPage] = useState<Page | null>(null);
-  const [playing, setPlaying] = useState(true);
   const [exportsVideo, setExportsVideo] = useState(false);
+  const { media: page, playing, setPlaying, choose, remove, dragging } = useMedia({
+    audio: settings.audio,
+    onLoad: (media) => setExportsVideo(media.kind === "video"),
+  });
+  const exporter = useVideoExport();
   const [videoWidth, setVideoWidth] = useState<(typeof VIDEO_WIDTHS)[number]>("1920");
-  const [exporting, setExporting] = useState<number | null>(null);
-  const abort = useRef<AbortController | null>(null);
-  const videoRef = useRef<HTMLVideoElement | null>(null);
   const placeholder = useMemo(() => (typeof document === "undefined" ? null : samplePage()), []);
   const canvas = useRef<HTMLCanvasElement>(null);
 
@@ -69,59 +63,10 @@ export function BrowserTool() {
     const size = page?.size ?? sizeOf(source);
     const draw = () => renderPortrait(target, source, size, background, framing, Math.min(PREVIEW_WIDTH, size.width * 1.2));
     draw();
-    if (page?.kind !== "video") return;
-    let frame = 0;
-    const tick = () => {
-      draw();
-      frame = requestAnimationFrame(tick);
-    };
-    frame = requestAnimationFrame(tick);
-    return () => cancelAnimationFrame(frame);
+    if (page?.kind === "video") return onVideoFrame(page.element, draw);
   }, [page, placeholder, background, framing]);
 
-  useEffect(() => {
-    const element = videoRef.current;
-    if (!element || page?.kind !== "video") return;
-    element.muted = !settings.audio;
-    if (!playing) return element.pause();
-    element.play().catch(() => {
-      element.muted = true;
-      element.play().catch(() => {});
-    });
-  }, [page, playing, settings.audio]);
-
-  useEffect(() => {
-    return () => {
-      if (!page) return;
-      if (page.kind === "video") page.element.pause();
-      URL.revokeObjectURL(page.element.src);
-    };
-  }, [page]);
-
-  const takePage = useCallback(async (file: Blob) => {
-    const name = file instanceof File && file.name ? file.name : "Pasted image";
-    try {
-      if (file instanceof File && isVideo(file)) {
-        const [element, hasAudio] = await Promise.all([loadVideo(file), hasAudioTrack(file)]);
-        const size = sizeOf(element);
-        videoRef.current = element;
-        setPage({ kind: "video", element, size, name, bytes: file.size, file, thumb: thumbnail(element, size), duration: element.duration, hasAudio });
-        setPlaying(true);
-        setExportsVideo(true);
-      } else {
-        const element = await loadImage(file);
-        videoRef.current = null;
-        setPage({ kind: "image", element, size: sizeOf(element), name, bytes: file.size, file, thumb: element.src });
-        setExportsVideo(false);
-      }
-    } catch (error) {
-      toast.error((error as Error).message);
-    }
-  }, []);
-
-  const dragging = useFileIntake(takePage, (file) => isImage(file) || isVideo(file));
-
-  const addWallpaper = useCallback(async () => {
+  const addWallpaper = async () => {
     const file = await pickFile("image/*");
     if (!file) return;
     try {
@@ -130,72 +75,34 @@ export function BrowserTool() {
     } catch {
       toast.error("Couldn't read that image.");
     }
-  }, [library, update]);
+  };
 
-  const renderFull = useCallback(() => {
+  const renderFull = () => {
     if (!page) throw new Error("Add a screenshot first.");
-    const target = createCanvas(1, 1);
     const width = settings.width === "original" ? undefined : Number(settings.width);
-    return renderPortrait(target, page.element, page.size, background, framing, width);
-  }, [page, background, framing, settings.width]);
+    return renderPortrait(createCanvas(1, 1), page.element, page.size, background, framing, width);
+  };
 
-  const save = useCallback(async () => {
-    try {
-      const type = settings.format === "jpeg" ? "image/jpeg" : "image/png";
-      const blob = await toBlob(renderFull(), type, 0.95);
-      download(blob, `Portrait ${stamp()}.${settings.format === "jpeg" ? "jpeg" : "png"}`);
-      return true;
-    } catch (error) {
-      toast.error((error as Error).message);
-      return false;
-    }
-  }, [renderFull, settings.format]);
+  const save = async () => {
+    const type = settings.format === "jpeg" ? "image/jpeg" : "image/png";
+    download(await toBlob(renderFull(), type, 0.95), `Portrait ${stamp()}.${settings.format}`);
+  };
 
-  const copy = useCallback(async () => {
-    try {
-      await copyImage(toBlob(renderFull()));
-      return true;
-    } catch (error) {
-      toast.error((error as Error).message);
-      return false;
-    }
-  }, [renderFull]);
-
-  const saveVideo = useCallback(async () => {
-    if (abort.current) {
-      abort.current.abort();
-      return false;
-    }
-    if (page?.kind !== "video") return false;
-    const controller = new AbortController();
-    abort.current = controller;
-    setExporting(0);
-    try {
-      const full = portraitSize(page.size, framing);
-      const width = videoWidth === "original" ? full.width : Number(videoWidth);
-      const target = createCanvas(1, 1);
-      const blob = await exportVideo({
+  const exportMp4 = () => {
+    if (page?.kind !== "video") return Promise.resolve(false);
+    const full = portraitSize(page.size, framing);
+    const width = videoWidth === "original" ? full.width : Number(videoWidth);
+    const target = createCanvas(1, 1);
+    return exporter.run(`Portrait ${stamp()}.mp4`, (signal, onProgress) =>
+      exportVideo({
         file: page.file,
         size: { width, height: (full.height * width) / full.width },
         audio: settings.audio,
-        signal: controller.signal,
-        onProgress: setExporting,
+        signal,
+        onProgress,
         draw: (frame) => renderPortrait(target, frame, { width: frame.width, height: frame.height }, background, framing, width),
-      });
-      download(blob, `Portrait ${stamp()}.mp4`);
-      return true;
-    } catch (error) {
-      if ((error as Error).name !== "AbortError" && !controller.signal.aborted) toast.error("Export failed", { description: (error as Error).message });
-      return false;
-    } finally {
-      abort.current = null;
-      setExporting(null);
-    }
-  }, [page, framing, settings.audio, videoWidth, background]);
-
-  const choose = async () => {
-    const file = await pickFile(MEDIA_TYPES);
-    if (file) takePage(file);
+      }),
+    );
   };
 
   const isVideoPage = page?.kind === "video";
@@ -223,7 +130,7 @@ export function BrowserTool() {
     <ToolShell
       title="Browser frame"
       meta={[
-        ...(page ? [{ icon: page.kind === "video" ? ("video" as const) : ("media" as const), name: page.kind === "video" ? "Video" : "Screenshot", label: `${page.size.width} × ${page.size.height}` }] : []),
+        ...mediaMeta(page),
         { icon: "canvas", name: "Output", label: page ? renderSizeLabel(page.size, framing, video ? videoWidth : settings.width, video) : SHAPES.find((s) => s.value === settings.shape)!.label },
       ]}
       stage={
@@ -240,44 +147,27 @@ export function BrowserTool() {
         </Stage>
       }
       actions={
-        <div className="flex gap-2">
-          {video ? (
-            <ActionButton done="Exported" shortcut={SAVE_KEY} solid progress={exporting} onAction={saveVideo}>
-              {exporting !== null ? `Cancel · ${Math.round(exporting * 100)}%` : "Export video"}
-            </ActionButton>
-          ) : (
-            <>
-              <ActionButton done="Copied" shortcut={COPY_KEY} disabled={!page} onAction={copy}>
-                Copy
-              </ActionButton>
-              <ActionButton done="Saved" shortcut={SAVE_KEY} solid disabled={!page} onAction={save}>
-                Save
-              </ActionButton>
-            </>
-          )}
-        </div>
+        <ExportActions
+          video={video}
+          progress={exporter.progress}
+          disabled={!page}
+          onExportVideo={exportMp4}
+          onCopy={() => copyImage(toBlob(renderFull()))}
+          onSave={save}
+        />
       }
       sidebar={
         <>
           {page && (
-            <Section title={page.kind === "video" ? "Video" : "Screenshot"}>
-              <MediaRow
-                thumb={page.thumb}
-                title={page.name}
-                detail={page.kind === "video" ? `${formatBytes(page.bytes)} · ${page.duration.toFixed(1)} s` : formatBytes(page.bytes)}
-                onReplace={choose}
-                onRemove={() => setPage(null)}
-              >
-                {page.kind === "video" && (
-                  <IconButton label={playing ? "Pause" : "Play"} onClick={() => setPlaying((p) => !p)}>
-                    {playing ? <path d="M5.5 3.5v9M10.5 3.5v9" /> : <path d="M5 3.5v9l7.5-4.5z" />}
-                  </IconButton>
-                )}
-              </MediaRow>
-              {page.kind === "video" && page.hasAudio && (
-                <SwitchRow label="Include audio" checked={settings.audio} onChange={(audio) => update({ audio })} />
-              )}
-            </Section>
+            <MediaSection
+              media={page}
+              playing={playing}
+              onPlayingChange={setPlaying}
+              onReplace={choose}
+              onRemove={remove}
+              audio={settings.audio}
+              onAudioChange={(audio) => update({ audio })}
+            />
           )}
 
           <Section title="Background">

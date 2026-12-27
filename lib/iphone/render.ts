@@ -66,7 +66,6 @@ export type Assets = {
   backgroundImage: { image: Drawable; size: Size } | null;
   logo: Drawable | null;
   tone: "light" | "dark";
-  font: string;
 };
 
 const PLACEHOLDER: Size = { width: 1206, height: 2622 };
@@ -75,7 +74,7 @@ export function canvasSize(aspect: Aspect) {
   return (ASPECTS.find((a) => a.value === aspect) ?? ASPECTS[0]).size;
 }
 
-function layoutMockup(settings: MockupSettings, assets: Assets, scale: number) {
+export function layoutMockup(settings: MockupSettings, assets: Assets, scale: number) {
   const base = canvasSize(settings.aspect);
   const W = base.width * scale;
   const H = base.height * scale;
@@ -121,13 +120,16 @@ function drawBackground(ctx: CanvasRenderingContext2D, settings: MockupSettings,
   ctx.fillRect(0, 0, W, H);
 }
 
-function drawBadge(ctx: CanvasRenderingContext2D, canvas: HTMLCanvasElement, logo: Drawable | null, name: string, font: string, W: number, H: number, u: number) {
+let bodyFont: string | null = null;
+
+function drawBadge(ctx: CanvasRenderingContext2D, canvas: HTMLCanvasElement, logo: Drawable | null, name: string, W: number, H: number, u: number) {
   const text = name.trim();
   if (!logo && !text) return;
   const margin = 56 * u;
   const logoSize = 90 * u;
   ctx.save();
-  ctx.font = `600 ${42 * u}px ${font}`;
+  bodyFont ??= getComputedStyle(document.body).fontFamily || "system-ui, sans-serif";
+  ctx.font = `600 ${42 * u}px ${bodyFont}`;
   const textWidth = text ? ctx.measureText(text).width : 0;
   const gap = logo && text ? 24 * u : 0;
   const total = (logo ? logoSize : 0) + gap + textWidth;
@@ -234,6 +236,6 @@ export function renderMockup(
     ctx.drawImage(assets.frame!.image, device.x, device.y, device.width, device.height);
   }
 
-  drawBadge(ctx, canvas, assets.logo, settings.appName, assets.font, W, H, u);
+  drawBadge(ctx, canvas, assets.logo, settings.appName, W, H, u);
   return layout;
 }
